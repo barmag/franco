@@ -1,0 +1,10 @@
+# Test runner output (keep selected results in eval/results/)
+eval/out-*.json
+eval/*.log
+
+# Models
+*.gguf
+
+# Python
+__pycache__/
+.venv/
