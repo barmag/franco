@@ -8,3 +8,7 @@ eval/*.log
 # Python
 __pycache__/
 .venv/
+
+# Node / Bun
+node_modules/
+dist/
