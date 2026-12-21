@@ -1,0 +1,252 @@
+import { expect, test } from "bun:test";
+import { ConvertError } from "../src/errors";
+import { Session, type View } from "../src/session";
+
+type DeferredCall = {
+  text: string;
+  signal: AbortSignal;
+  resolve: (value: string) => void;
+  reject: (err: unknown) => void;
+};
+
+function makeHarness(opts?: { retryMs?: number }) {
+  const calls: DeferredCall[] = [];
+  const events: { view: View; enterWaiting: boolean }[] = [];
+
+  const convert = (text: string, signal: AbortSignal) =>
+    new Promise<string>((resolve, reject) => {
+      calls.push({ text, signal, resolve, reject });
+    });
+
+  const session = new Session(
+    convert,
+    (view, enterWaiting) => {
+      events.push({ view, enterWaiting });
+    },
+    opts,
+  );
+
+  const last = () => events[events.length - 1];
+  const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+  return { session, calls, events, last, flush };
+}
+
+test("whitespace-only is empty and sends nothing", async () => {
+  const h = makeHarness();
+  h.session.setText("  \n ");
+  h.session.convertNow();
+  expect(h.calls.length).toBe(0);
+  expect(h.last()?.view).toEqual({ state: "empty" });
+  expect(await h.session.take()).toBeNull();
+  expect(h.calls.length).toBe(0);
+});
+
+test("newest text wins: older request is aborted", () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  h.session.convertNow();
+  expect(h.calls.length).toBe(1);
+  h.session.setText("b");
+  expect(h.calls[0].signal.aborted).toBe(true);
+});
+
+test("a late result for old text is never shown or taken", async () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  h.session.convertNow();
+  h.session.setText("b");
+  h.calls[0].resolve("أ");
+  await h.flush();
+  expect(h.events.some((e) => e.view.state === "ready" && e.view.arabic === "أ")).toBe(false);
+
+  const p = h.session.take();
+  expect(h.calls.length).toBe(2);
+  expect(h.calls[1].text).toBe("b");
+  h.calls[1].resolve("ب");
+  expect(await p).toBe("ب");
+});
+
+test("take() converts immediately when nothing started", async () => {
+  const h = makeHarness();
+  h.session.setText("x");
+  const p = h.session.take();
+  expect(h.calls.length).toBe(1);
+  expect(h.calls[0].text).toBe("x");
+  h.calls[0].resolve("إكس");
+  expect(await p).toBe("إكس");
+});
+
+test("take() waits for the running conversion of the same text", async () => {
+  const h = makeHarness();
+  h.session.setText("x");
+  h.session.convertNow();
+  const p = h.session.take();
+  expect(h.calls.length).toBe(1);
+  h.calls[0].resolve("إكس");
+  expect(await p).toBe("إكس");
+});
+
+test("take() returns null on error and nothing to copy", async () => {
+  const h = makeHarness();
+  h.session.setText("x");
+  const p = h.session.take();
+  h.calls[0].reject(new ConvertError("not-running", "down"));
+  expect(await p).toBeNull();
+  expect(h.last()?.view).toEqual({
+    state: "error",
+    message: "The model isn't running. Start it with: systemctl --user start franco-model",
+  });
+});
+
+test("close() during take() resolves null and aborts", async () => {
+  const h = makeHarness();
+  h.session.setText("x");
+  const p = h.session.take();
+  h.session.close();
+  expect(h.calls[0].signal.aborted).toBe(true);
+  expect(await p).toBeNull();
+});
+
+test("loading retries until ready", async () => {
+  const h = makeHarness({ retryMs: 1 });
+  h.session.setText("x");
+  const p = h.session.take();
+  h.calls[0].reject(new ConvertError("loading", "Loading"));
+  await h.flush();
+  expect(h.last()?.view).toEqual({ state: "error", message: "Loading the model…" });
+  expect(h.last()?.enterWaiting).toBe(true);
+
+  await Bun.sleep(15);
+  expect(h.calls.length).toBe(2);
+  h.calls[1].resolve("تمام");
+  expect(await p).toBe("تمام");
+  expect(h.last()?.view).toEqual({ state: "ready", arabic: "تمام" });
+  expect(h.last()?.enterWaiting).toBe(false);
+});
+
+test("an edit or close() cancels a waiting retry", async () => {
+  const h1 = makeHarness({ retryMs: 10 });
+  h1.session.setText("a");
+  h1.session.convertNow();
+  h1.calls[0].reject(new ConvertError("loading", "Loading"));
+  await h1.flush();
+  h1.session.setText("b");
+  await Bun.sleep(30);
+  expect(h1.calls.filter((c) => c.text === "a").length).toBe(1);
+
+  const h2 = makeHarness({ retryMs: 10 });
+  h2.session.setText("a");
+  h2.session.convertNow();
+  h2.calls[0].reject(new ConvertError("loading", "Loading"));
+  await h2.flush();
+  h2.session.close();
+  await Bun.sleep(30);
+  expect(h2.calls.length).toBe(1);
+});
+
+test("same text twice does not convert twice after success", async () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  h.session.convertNow();
+  h.calls[0].resolve("أ");
+  await h.flush();
+  h.session.convertNow();
+  expect(h.calls.length).toBe(1);
+  expect(await h.session.take()).toBe("أ");
+  expect(h.calls.length).toBe(1);
+});
+
+test("same text converts again after an error", async () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  h.session.convertNow();
+  h.calls[0].reject(new ConvertError("not-running", "down"));
+  await h.flush();
+
+  const p = h.session.take();
+  expect(h.calls.length).toBe(2);
+  h.calls[1].resolve("أ");
+  expect(await p).toBe("أ");
+});
+
+test("editing while Enter waits cancels that Enter", async () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  const p = h.session.take();
+  h.session.setText("b");
+  expect(await p).toBeNull();
+  expect(h.last()?.enterWaiting).toBe(false);
+});
+
+test("escape() while Enter waits stops only the waiting", async () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  const p = h.session.take();
+  expect(h.session.escape()).toBe(false);
+  expect(await p).toBeNull();
+  expect(h.calls[0].signal.aborted).toBe(false);
+  expect(h.last()?.enterWaiting).toBe(false);
+
+  h.calls[0].resolve("أ");
+  await h.flush();
+  expect(h.last()?.view).toEqual({ state: "ready", arabic: "أ" });
+  expect(h.session.escape()).toBe(true);
+});
+
+test("escape() works the same while the model is loading", async () => {
+  const h = makeHarness({ retryMs: 1 });
+  h.session.setText("a");
+  const p = h.session.take();
+  h.calls[0].reject(new ConvertError("loading", "Loading"));
+  await h.flush();
+
+  expect(h.session.escape()).toBe(false);
+  expect(await p).toBeNull();
+  expect(h.last()?.enterWaiting).toBe(false);
+
+  await Bun.sleep(15);
+  expect(h.calls.length).toBe(2);
+  h.calls[1].resolve("أ");
+  await h.flush();
+  expect(h.last()?.view).toEqual({ state: "ready", arabic: "أ" });
+  expect(h.last()?.enterWaiting).toBe(false);
+});
+
+test("enterWaiting is true only while Enter waits", async () => {
+  // result
+  const h1 = makeHarness();
+  h1.session.setText("a");
+  const p1 = h1.session.take();
+  expect(h1.last()?.enterWaiting).toBe(true);
+  h1.calls[0].resolve("أ");
+  await p1;
+  expect(h1.last()?.enterWaiting).toBe(false);
+
+  // error
+  const h2 = makeHarness();
+  h2.session.setText("a");
+  const p2 = h2.session.take();
+  expect(h2.last()?.enterWaiting).toBe(true);
+  h2.calls[0].reject(new ConvertError("too-long", "long"));
+  await p2;
+  expect(h2.last()?.enterWaiting).toBe(false);
+  expect(h2.last()?.view).toEqual({ state: "error", message: "Too long to convert" });
+
+  // edit
+  const h3 = makeHarness();
+  h3.session.setText("a");
+  const p3 = h3.session.take();
+  expect(h3.last()?.enterWaiting).toBe(true);
+  h3.session.setText("b");
+  await p3;
+  expect(h3.last()?.enterWaiting).toBe(false);
+
+  // escape
+  const h4 = makeHarness();
+  h4.session.setText("a");
+  const p4 = h4.session.take();
+  expect(h4.last()?.enterWaiting).toBe(true);
+  h4.session.escape();
+  await p4;
+  expect(h4.last()?.enterWaiting).toBe(false);
+});
