@@ -4,6 +4,7 @@ import type { View } from "./session";
 export interface FrancoApi {
   text(text: string): void;
   edit(arabic: string): void;
+  keyboard(show: boolean): void;
   convertNow(): void;
   enter(): void;
   escape(): void;
@@ -15,6 +16,7 @@ export interface FrancoApi {
 const api: FrancoApi = {
   text: (text) => ipcRenderer.send("text", text),
   edit: (arabic) => ipcRenderer.send("edit", arabic),
+  keyboard: (show) => ipcRenderer.send("keyboard", show),
   convertNow: () => ipcRenderer.send("convertNow"),
   enter: () => ipcRenderer.send("enter"),
   escape: () => ipcRenderer.send("escape"),

@@ -30,15 +30,36 @@ run_in_kwin() {
   local timeout_s="$2"
   shift 2
 
+  local use_kb="${ENABLE_KB:-0}"
   local sock="fc-${name}-$$"
   local scan_dir="$TMP/scan-$name"
   local trace_file="$TMP/trace-$name.jsonl"
   local net_log="$TMP/net-$name.json"
   local ss_log="$TMP/ss-$name.log"
+  local vis_log="$TMP/vis-$name.log"
   local runner="$TMP/run-$name.sh"
   mkdir -p "$scan_dir/profile" "$scan_dir/config" "$scan_dir/cache" "$scan_dir/data"
   : > "$trace_file"
   : > "$ss_log"
+
+  local kb_args=()
+  local vis_sample=""
+  if [ "$use_kb" = "1" ]; then
+    local kb_bin
+    kb_bin="$(command -v plasma-keyboard || true)"
+    if [ -z "$kb_bin" ]; then
+      echo "missing plasma-keyboard binary" >&2
+      exit 1
+    fi
+    kb_args=(--inputmethod "$kb_bin")
+    printf '[Wayland]\nVirtualKeyboardMode=1\n' > "$scan_dir/config/kwinrc"
+    printf '[General]\nenabledLocales=ar_AR\n' > "$scan_dir/config/plasmakeyboardrc"
+    : > "$vis_log"
+    vis_sample="  v=\$(busctl --user get-property org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard visible 2>/dev/null | awk '{print \$2}')
+  if [ \"\$v\" = \"true\" ] || [ \"\$v\" = \"false\" ]; then
+    echo \"\$v\" >> $(printf '%q' "$vis_log")
+  fi"
+  fi
 
   local env_lines=""
   for kv in "$@"; do
@@ -92,7 +113,8 @@ print(",".join(seen))
 }
 while kill -0 "\$EPID" 2>/dev/null; do
   sample_ss
-  sleep 0.25
+$vis_sample
+  sleep 0.2
 done
 wait "\$EPID" 2>/dev/null || true
 EOF
@@ -103,7 +125,7 @@ EOF
     XDG_CACHE_HOME="$scan_dir/cache" \
     XDG_DATA_HOME="$scan_dir/data" \
     timeout "$timeout_s" dbus-run-session -- kwin_wayland --virtual --output-count 2 --xwayland \
-      --no-lockscreen --no-global-shortcuts --socket "$sock" \
+      --no-lockscreen --no-global-shortcuts --socket "$sock" "${kb_args[@]}" \
       --width 1500 --height 1000 --exit-with-session "$runner" \
       >"$TMP/kwin-$name.log" 2>&1 || true
 }
@@ -182,15 +204,15 @@ if [ "$MODE" = "e2e" ]; then
   p2=$!
   run_in_kwin "e2e-select" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_SELECT=1 &
   p3=$!
-  run_in_kwin "e2e-edit" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 &
+  ENABLE_KB=1 run_in_kwin "e2e-edit" 25 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 &
   p4=$!
-  run_in_kwin "e2e-copyfail" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 FRANCO_TRACE_COPY_FAIL=1 &
+  run_in_kwin "e2e-copyfail" 25 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 FRANCO_TRACE_COPY_FAIL=1 &
   p5=$!
   wait "$p1" "$p2" "$p3" "$p4" "$p5"
 
   failed=0
   python3 - "$TMP" <<'PY' || failed=1
-import json, os, sys
+import itertools, json, os, sys
 tmp = sys.argv[1]
 def load(name):
     rows = []
@@ -243,6 +265,22 @@ if a.get("edited", {}).get("chars") != want_chars:
     ok = False
 if not edit_copied or edit_copied[0].get("chars") != a.get("edited", {}).get("chars") or edit_copied[0].get("lines") != 2:
     print("FAIL: e2e-edit did not copy the edited 2-line text")
+    ok = False
+
+kb = [(r["action"], r["ok"]) for r in edit_rows if r["event"] == "keyboard"]
+vis_path = os.path.join(tmp, "vis-e2e-edit.log")
+vis_raw = open(vis_path).read().split() if os.path.exists(vis_path) else []
+seen = [v for v, _ in itertools.groupby(vis_raw)]
+sel_kb = [r for r in sel_rows if r["event"] == "keyboard"]
+print(f"e2e-edit keyboard: events={kb} vis={seen} select_events={sel_kb}")
+if kb != [("show", True), ("hide", True), ("show", True)]:
+    print(f"FAIL: e2e-edit keyboard events {kb} != [('show', True), ('hide', True), ('show', True)]")
+    ok = False
+if seen[:4] != ["false", "true", "false", "true"]:
+    print(f"FAIL: e2e-edit keyboard visibility {seen[:4]} != ['false', 'true', 'false', 'true']")
+    ok = False
+if sel_kb:
+    print(f"FAIL: e2e-select unexpectedly triggered keyboard events: {sel_kb}")
     ok = False
 
 cf_rows = load("e2e-copyfail")

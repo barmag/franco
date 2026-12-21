@@ -4,6 +4,7 @@ import path, { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { convert } from "./convert";
 import { copyText } from "./copy";
+import { setKeyboardVisible } from "./keyboard";
 import { Session, type View } from "./session";
 import { trace } from "./trace";
 
@@ -146,16 +147,16 @@ if (!app.requestSingleInstanceLock()) {
 
       const readyArabic = await getRect(target, "arabic");
       clickAt(target, Math.round(readyArabic.x + readyArabic.w / 2), Math.round(readyArabic.y + 15));
-      await sleep(150);
+      await sleep(1500);
       const francoRect = await getRect(target, "franco");
       clickAt(target, Math.round(francoRect.x + francoRect.w / 2), Math.round(francoRect.y + 15));
-      await sleep(150);
+      await sleep(1500);
 
       const wordX = Math.round(readyArabic.x + Math.max(10, readyArabic.w - 20));
       const wordY = Math.round(readyArabic.y + 15);
       clickAt(target, wordX, wordY, 1);
       clickAt(target, wordX, wordY, 2);
-      await sleep(150);
+      await sleep(1500);
       if (target.isDestroyed()) return;
       await traceArabic(target, "selected");
 
@@ -289,6 +290,12 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on("edit", (event, value: unknown) => {
     if (!isFromWindow(event.sender) || copying || typeof value !== "string") return;
     convSession.edit(value);
+  });
+
+  ipcMain.on("keyboard", async (event, show: unknown) => {
+    if (!isFromWindow(event.sender) || typeof show !== "boolean") return;
+    const ok = await setKeyboardVisible(show);
+    trace("keyboard", { action: show ? "show" : "hide", ok });
   });
 
   ipcMain.on("convertNow", (event) => {
