@@ -87,12 +87,18 @@ export class Session {
     this.startConversion(this.text);
   }
 
+  edit(arabic: string): void {
+    if (this.closed || this.readyText !== this.text || this.lastArabic === undefined) return;
+    this.lastArabic = arabic;
+    this.view = { state: "ready", arabic };
+  }
+
   take(): Promise<string | null> {
     if (this.closed || !this.text.trim()) {
       return Promise.resolve(null);
     }
     if (this.readyText === this.text && this.lastArabic !== undefined) {
-      return Promise.resolve(this.lastArabic);
+      return Promise.resolve(this.lastArabic.trim() ? this.lastArabic : null);
     }
 
     this.resolveWaiter(null);
