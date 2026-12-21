@@ -14,11 +14,12 @@ Instructions for AI agents working in this repo. Read `README.md` first for the 
 
 - **TypeScript with Electron:** ran directly on Wayland at 1.25 scaling in the trial with no focus or sizing workarounds.
 - **Bun:** installs packages, runs tests and bundles the app without extra tools.
-- **Shared `convert()` (`src/convert.ts`):** the eval runner and future UI call the same backend code, so test scores reflect the real tool.
+- **Shared `convert()` (`src/convert.ts`):** the eval runner and popup call the same backend code, so test scores reflect the real tool.
+- **Popup box:** lets you check the Arabic before using it without depending on simulated copy/paste in other apps, and reuses the same page and converter later.
 
 ## Not decided
 
-The interaction style and name are open. Do not pick one silently or build as if it were settled. When the work needs one of them, recommend an option and let the user choose.
+Only the name is open ("franco" is provisional). Do not rename silently; keep it in one constant per place so a rename stays a search and replace.
 
 ## How to work
 
@@ -60,3 +61,6 @@ Known misses with Gemma: `bayez` gives بايز (should be بايظ), and `enta 
 - `wtype` does not work, because KDE does not support the protocol it needs.
 - `ydotoold` is running with its socket at `/tmp/.ydotool_socket`, so `ydotool` should be able to press `Ctrl+V` (not tried yet).
 - `wl-copy` and `wl-paste` are installed. So are GTK 4 and PySide6 for the system Python.
+- `linux/window-check.sh` runs popup, focus, Esc, error-state, and network checks inside hidden `kwin_wayland --virtual` sessions (pass `e2e` once `franco-model` is running).
+- `.desktop` hotkeys in `~/.local/share/applications/` register with `kbuildsycoca6` without a re-login.
+- Electron 45 traps: run `bunx install-electron` after `bun install` (no postinstall download); resolve app files with `app.getAppPath()`, never `__dirname` (Bun fixes `__dirname` to `src/`); stop Electron's background dictionary/network downloads with both `app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND")` before `ready` and `session.defaultSession.setSpellCheckerLanguages([])` after `ready`.
