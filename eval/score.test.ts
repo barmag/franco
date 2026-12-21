@@ -33,3 +33,7 @@ test("norm keeps Arabic words", () => {
 test("norm joins a detached ال", () => {
   expect(norm("ال code")).toEqual(["الcode"]);
 });
+
+test("norm joins a detached ف", () => {
+  expect(norm("ف لو")).toEqual(["فلو"]);
+});
