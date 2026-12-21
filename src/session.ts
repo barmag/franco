@@ -1,4 +1,7 @@
 import { ConvertError } from "./errors";
+import { mergeEdit } from "./merge";
+
+type Edit = { franco: string; before: string; after: string };
 
 export type View =
   | { state: "empty" }
@@ -28,7 +31,11 @@ function errorMessage(err: unknown): string {
 }
 
 export class Session {
-  private readonly convert: (text: string, signal: AbortSignal) => Promise<string>;
+  private readonly convert: (
+    text: string,
+    signal: AbortSignal,
+    example?: [string, string],
+  ) => Promise<string>;
   private readonly onView: (v: View, enterWaiting: boolean) => void;
   private readonly retryMs: number;
 
@@ -39,6 +46,8 @@ export class Session {
   private enterWaiting = false;
   private lastArabic: string | undefined;
   private readyText: string | undefined;
+  private readyBefore: string | undefined;
+  private edits: Edit[] = [];
 
   private inFlight: AbortController | undefined;
   private inFlightText: string | undefined;
@@ -46,7 +55,7 @@ export class Session {
   private waiter: ((result: string | null) => void) | undefined;
 
   constructor(
-    convert: (text: string, signal: AbortSignal) => Promise<string>,
+    convert: (text: string, signal: AbortSignal, example?: [string, string]) => Promise<string>,
     onView: (v: View, enterWaiting: boolean) => void,
     opts?: { retryMs?: number },
   ) {
@@ -58,18 +67,45 @@ export class Session {
   setText(text: string): void {
     if (this.closed) return;
     if (this.initialized && text === this.text) return;
+
+    if (!text.trim()) {
+      this.edits = [];
+    } else if (
+      this.readyText !== undefined &&
+      this.readyBefore !== undefined &&
+      this.lastArabic !== undefined
+    ) {
+      if (!this.lastArabic.trim()) {
+        this.edits = [];
+        this.lastArabic = undefined;
+      } else if (this.lastArabic !== this.readyBefore) {
+        this.edits.push({
+          franco: this.readyText,
+          before: this.readyBefore,
+          after: this.lastArabic,
+        });
+      }
+    }
+
     this.initialized = true;
     this.text = text;
 
     this.abortInFlight();
     this.clearRetry();
     this.readyText = undefined;
+    this.readyBefore = undefined;
     this.enterWaiting = false;
     this.resolveWaiter(null);
 
     if (!text.trim()) {
       this.lastArabic = undefined;
       this.view = { state: "empty" };
+    } else if (this.edits.at(-1)?.franco === text) {
+      const undone = this.edits.pop()!;
+      this.readyText = text;
+      this.readyBefore = undone.before;
+      this.lastArabic = undone.after;
+      this.view = { state: "ready", arabic: undone.after };
     } else {
       this.view =
         this.lastArabic !== undefined
@@ -135,14 +171,22 @@ export class Session {
     this.inFlight = controller;
     this.inFlightText = target;
 
-    this.convert(target, controller.signal).then(
-      (arabic) => {
+    const latest = this.edits.at(-1);
+    const example: [string, string] | undefined = latest ? [latest.franco, latest.after] : undefined;
+
+    this.convert(target, controller.signal, example).then(
+      (raw) => {
         if (this.closed || controller.signal.aborted || this.inFlight !== controller || this.text !== target) {
           return;
+        }
+        let arabic = raw;
+        for (const edit of this.edits) {
+          arabic = mergeEdit(edit.before, edit.after, arabic);
         }
         this.inFlight = undefined;
         this.inFlightText = undefined;
         this.readyText = target;
+        this.readyBefore = arabic;
         this.lastArabic = arabic;
         this.view = { state: "ready", arabic };
         this.enterWaiting = false;

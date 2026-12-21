@@ -5,6 +5,7 @@ import { Session, type View } from "../src/session";
 type DeferredCall = {
   text: string;
   signal: AbortSignal;
+  example?: [string, string];
   resolve: (value: string) => void;
   reject: (err: unknown) => void;
 };
@@ -13,9 +14,9 @@ function makeHarness(opts?: { retryMs?: number }) {
   const calls: DeferredCall[] = [];
   const events: { view: View; enterWaiting: boolean }[] = [];
 
-  const convert = (text: string, signal: AbortSignal) =>
+  const convert = (text: string, signal: AbortSignal, example?: [string, string]) =>
     new Promise<string>((resolve, reject) => {
-      calls.push({ text, signal, resolve, reject });
+      calls.push({ text, signal, example, resolve, reject });
     });
 
   const session = new Session(
@@ -298,18 +299,6 @@ test("an edit is ignored after an error", async () => {
   expect(await p).toBe("أ");
 });
 
-test("changing the Franco discards edits, even when it is changed back", async () => {
-  const h = await readyHarness("أ");
-  h.session.edit("معدل");
-  h.session.setText("a ");
-  h.session.setText("a");
-  h.session.convertNow();
-  expect(h.calls.length).toBe(2);
-  h.calls[1].resolve("أ");
-  await h.flush();
-  expect(await h.session.take()).toBe("أ");
-});
-
 test("an emptied result copies nothing until something is typed", async () => {
   const h = await readyHarness("أ");
   h.session.edit(" \n");
@@ -318,4 +307,124 @@ test("an emptied result copies nothing until something is typed", async () => {
   expect(h.calls.length).toBe(1);
   h.session.edit("ب");
   expect(await h.session.take()).toBe("ب");
+});
+
+// Franco "a" gave القيد حلو and was fixed to الصيد حلو.
+async function fixedHarness(opts?: { retryMs?: number }) {
+  const h = makeHarness(opts);
+  h.session.setText("a");
+  h.session.convertNow();
+  h.calls[0].resolve("القيد حلو");
+  await h.flush();
+  h.session.edit("الصيد حلو");
+  return h;
+}
+
+test("a fix survives a change to the Franco, and Enter copies it", async () => {
+  const h = await fixedHarness();
+  h.session.setText("a b");
+  const p = h.session.take();
+  expect(h.calls[1].example).toEqual(["a", "الصيد حلو"]);
+  h.calls[1].resolve("القيد حلو اوي");
+  expect(await p).toBe("الصيد حلو اوي");
+  expect(h.last()?.view).toEqual({ state: "ready", arabic: "الصيد حلو اوي" });
+});
+
+test("without edits no example is sent", async () => {
+  const h = await readyHarness("أ");
+  h.session.setText("b");
+  h.session.convertNow();
+  expect(h.calls[1].example).toBeUndefined();
+});
+
+test("an edit that is undone by hand is not kept", async () => {
+  const h = await fixedHarness();
+  h.session.edit("القيد حلو");
+  h.session.setText("a b");
+  h.session.convertNow();
+  expect(h.calls[1].example).toBeUndefined();
+});
+
+test("changing the Franco back restores the edited text at once", async () => {
+  const h = await fixedHarness();
+  h.session.setText("a b");
+  h.session.convertNow();
+  h.session.setText("a");
+  expect(h.last()?.view).toEqual({ state: "ready", arabic: "الصيد حلو" });
+  h.session.convertNow();
+  expect(h.calls.length).toBe(2);
+  expect(await h.session.take()).toBe("الصيد حلو");
+
+  h.session.setText("a c");
+  h.session.convertNow();
+  h.calls[2].resolve("القيد حلو ده");
+  await h.flush();
+  expect(await h.session.take()).toBe("الصيد حلو ده");
+});
+
+test("a second edit builds on the first", async () => {
+  const h = await fixedHarness();
+  h.session.setText("a b");
+  h.session.convertNow();
+  h.calls[1].resolve("القيد حلو قوي");
+  await h.flush();
+  h.session.edit("الصيد حلو اوي");
+  h.session.setText("a b c");
+  h.session.convertNow();
+  expect(h.calls[2].example).toEqual(["a b", "الصيد حلو اوي"]);
+  h.calls[2].resolve("القيد حلو قوي يا عم");
+  await h.flush();
+  expect(await h.session.take()).toBe("الصيد حلو اوي يا عم");
+});
+
+test("a later edit can reverse an earlier one", async () => {
+  const h = await fixedHarness();
+  h.session.setText("a b");
+  h.session.convertNow();
+  h.calls[1].resolve("القيد حلو اوي");
+  await h.flush();
+  h.session.edit("القيد حلو اوي");
+  h.session.setText("a b c");
+  h.session.convertNow();
+  h.calls[2].resolve("القيد حلو اوي يا عم");
+  await h.flush();
+  expect(await h.session.take()).toBe("القيد حلو اوي يا عم");
+});
+
+test("a fix survives several changes and an error in between", async () => {
+  const h = await fixedHarness();
+  h.session.setText("a b");
+  h.session.convertNow();
+  h.calls[1].reject(new ConvertError("not-running", "down"));
+  await h.flush();
+  h.session.setText("a b c");
+  h.session.convertNow();
+  h.session.setText("a b c d");
+  h.session.convertNow();
+  expect(h.calls[3].example).toEqual(["a", "الصيد حلو"]);
+  h.calls[3].resolve("القيد حلو يا عم");
+  await h.flush();
+  expect(await h.session.take()).toBe("الصيد حلو يا عم");
+});
+
+test("clearing the Franco forgets the edits", async () => {
+  const h = await fixedHarness();
+  h.session.setText(" ");
+  h.session.setText("a b");
+  h.session.convertNow();
+  expect(h.calls[1].example).toBeUndefined();
+  h.calls[1].resolve("القيد حلو اوي");
+  await h.flush();
+  expect(await h.session.take()).toBe("القيد حلو اوي");
+});
+
+test("deleting all the Arabic and changing the Franco starts fresh", async () => {
+  const h = await fixedHarness();
+  h.session.edit(" ");
+  h.session.setText("a b");
+  h.session.convertNow();
+  expect(h.calls[1].example).toBeUndefined();
+  h.calls[1].resolve("القيد حلو اوي");
+  await h.flush();
+  expect(await h.session.take()).toBe("القيد حلو اوي");
 });
