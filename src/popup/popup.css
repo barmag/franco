@@ -1,0 +1,94 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #181a1f;
+  color: #f0f2f5;
+  font-family: system-ui, "Noto Sans Arabic", "Noto Sans", sans-serif;
+}
+
+body {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+#box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 480px;
+  padding: 14px 16px 10px;
+  gap: 10px;
+  border: 1px solid #2e323b;
+}
+
+#franco {
+  -webkit-app-region: no-drag;
+  user-select: text;
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #f5f7fa;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.45;
+  padding: 0;
+  white-space: pre-wrap;
+}
+
+#franco::placeholder {
+  color: #6b7280;
+}
+
+#divider {
+  height: 1px;
+  background: #2c303a;
+  flex: 0 0 auto;
+}
+
+#arabic {
+  -webkit-app-region: no-drag;
+  user-select: text;
+  cursor: text;
+  flex: 0 0 auto;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 20px;
+  line-height: 1.55;
+  min-height: 1.55em;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#arabic.stale {
+  opacity: 0.45;
+}
+
+#arabic.error {
+  color: #f29d8f;
+  font-size: 14px;
+}
+
+#footer {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #8c93a3;
+  padding-top: 2px;
+}
+
+#footer.waiting {
+  color: #79b8ff;
+  font-weight: 500;
+}

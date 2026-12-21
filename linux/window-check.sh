@@ -1,0 +1,272 @@
+#!/bin/bash
+set -euo pipefail
+
+MODE="${1:-check}"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+ELECTRON="$REPO/node_modules/electron/dist/electron"
+TMP="$(mktemp -d /tmp/fc.XXXXXX)"
+SERVER_PID=""
+
+cleanup() {
+  if [ -n "$SERVER_PID" ]; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+if [ ! -x "$ELECTRON" ]; then
+  echo "missing electron binary at $ELECTRON" >&2
+  exit 1
+fi
+if [ ! -f "$REPO/dist/main.cjs" ]; then
+  echo "missing dist/main.cjs; run bun run build first" >&2
+  exit 1
+fi
+
+run_in_kwin() {
+  local name="$1"
+  local timeout_s="$2"
+  shift 2
+
+  local sock="fc-${name}-$$"
+  local scan_dir="$TMP/scan-$name"
+  local trace_file="$TMP/trace-$name.jsonl"
+  local net_log="$TMP/net-$name.json"
+  local ss_log="$TMP/ss-$name.log"
+  local runner="$TMP/run-$name.sh"
+  mkdir -p "$scan_dir/profile" "$scan_dir/config" "$scan_dir/cache" "$scan_dir/data"
+  : > "$trace_file"
+  : > "$ss_log"
+
+  local env_lines=""
+  for kv in "$@"; do
+    env_lines+="export $(printf '%q' "$kv")"$'\n'
+  done
+
+  cat > "$runner" <<EOF
+#!/bin/bash
+kscreen-doctor output.1.scale.1.25 output.2.scale.1.25 >/dev/null 2>&1 || true
+echo "Xft.dpi: 120" | xrdb -merge >/dev/null 2>&1 || true
+$env_lines
+export FRANCO_PROFILE=$(printf '%q' "$scan_dir/profile")
+export FRANCO_TRACE=$(printf '%q' "$trace_file")
+export FRANCO_T0="\$(date +%s%3N)"
+$(printf '%q' "$ELECTRON") $(printf '%q' "$REPO") --log-net-log=$(printf '%q' "$net_log") >/dev/null 2>&1 &
+EPID=\$!
+sample_ss() {
+  local pids
+  pids=\$(python3 -c '
+import os, sys
+root = int(sys.argv[1])
+children = {}
+for name in os.listdir("/proc"):
+    if not name.isdigit(): continue
+    try:
+        with open(f"/proc/{name}/stat") as f:
+            s = f.read()
+        ppid = int(s[s.rfind(")") + 2:].split()[1])
+        children.setdefault(ppid, []).append(int(name))
+    except OSError:
+        pass
+seen = []
+stack = [root]
+while stack:
+    p = stack.pop()
+    seen.append(str(p))
+    stack.extend(children.get(p, []))
+print(",".join(seen))
+' "\$EPID" 2>/dev/null) || return 0
+  ss -tnpH 2>/dev/null | awk -v pids=",\$pids," '{
+    for (i = 1; i <= NF; i++) {
+      if (match(\$i, /pid=[0-9]+/)) {
+        pid = substr(\$i, RSTART + 4, RLENGTH - 4)
+        if (index(pids, "," pid ",") > 0) {
+          print \$0
+          break
+        }
+      }
+    }
+  }' >> $(printf '%q' "$ss_log") || true
+}
+while kill -0 "\$EPID" 2>/dev/null; do
+  sample_ss
+  sleep 0.25
+done
+wait "\$EPID" 2>/dev/null || true
+EOF
+  chmod +x "$runner"
+
+  env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_ACTIVATION_TOKEN -u DESKTOP_STARTUP_ID \
+    XDG_CONFIG_HOME="$scan_dir/config" \
+    XDG_CACHE_HOME="$scan_dir/cache" \
+    XDG_DATA_HOME="$scan_dir/data" \
+    timeout "$timeout_s" dbus-run-session -- kwin_wayland --virtual --output-count 2 --xwayland \
+      --no-lockscreen --no-global-shortcuts --socket "$sock" \
+      --width 1500 --height 1000 --exit-with-session "$runner" \
+      >"$TMP/kwin-$name.log" 2>&1 || true
+}
+
+start_503_server() {
+  local port_file="$TMP/port503"
+  python3 -u -c '
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.send_response(503)
+        self.end_headers()
+        self.wfile.write(b"loading")
+    def log_message(self, *args): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1], "w") as f:
+    f.write(str(s.server_address[1]))
+s.serve_forever()
+' "$port_file" >/dev/null 2>&1 &
+  SERVER_PID=$!
+  for _ in $(seq 1 50); do
+    [ -s "$port_file" ] && break
+    sleep 0.05
+  done
+  PORT503="$(cat "$port_file")"
+}
+
+check_network() {
+  python3 - "$TMP" <<'PY'
+import glob, json, os, re, sys
+
+tmp = sys.argv[1]
+bad_urls = set()
+url_re = re.compile(r'https?://[^\s"\\]+', re.I)
+for path in sorted(glob.glob(os.path.join(tmp, "net-*.json"))):
+    with open(path, "r", errors="replace") as f:
+        text = f.read()
+    for m in url_re.findall(text):
+        bad_urls.add((os.path.basename(path), m))
+
+if bad_urls:
+    for name, url in sorted(bad_urls):
+        print(f"OUTSIDE URL ({name}): {url}")
+else:
+    print("no outside URLs")
+
+bad_conns = set()
+for path in sorted(glob.glob(os.path.join(tmp, "ss-*.log"))):
+    with open(path, "r", errors="replace") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) < 5:
+                continue
+            peer = parts[4]
+            if not (peer.startswith("127.0.0.1:") or peer.startswith("[::1]:") or peer.startswith("::1:")):
+                bad_conns.add((os.path.basename(path), peer))
+
+if bad_conns:
+    for name, peer in sorted(bad_conns):
+        print(f"OUTSIDE CONNECTION ({name}): {peer}")
+else:
+    print("no outside connections")
+PY
+}
+
+if [ "$MODE" = "e2e" ]; then
+  run_in_kwin "e2e-1line" 20 FRANCO_TRACE_TYPE="ahlan ya zebra7, ezayak?" &
+  p1=$!
+  run_in_kwin "e2e-3line" 20 FRANCO_TRACE_TYPE=$'ahlan zebra7\nezayak el naharda\n5od balak' &
+  p2=$!
+  run_in_kwin "e2e-select" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_SELECT=1 &
+  p3=$!
+  wait "$p1" "$p2" "$p3"
+
+  python3 - "$TMP" <<'PY'
+import json, os, sys
+tmp = sys.argv[1]
+def load(name):
+    rows = []
+    with open(os.path.join(tmp, f"trace-{name}.jsonl")) as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                rows.append(json.loads(line))
+    return rows
+
+for name in ["e2e-1line", "e2e-3line"]:
+    rows = load(name)
+    copied = [r for r in rows if r["event"] == "copied"]
+    sizes = [r["height"] for r in rows if r["event"] == "size"]
+    max_h = max(sizes) if sizes else None
+    print(f"{name}: copied={copied[0] if copied else None}, max_height={max_h}, sizes={sizes}")
+
+sel_rows = load("e2e-select")
+sels = [r for r in sel_rows if r["event"] == "select"]
+print(f"e2e-select: select={sels[0] if sels else None}")
+PY
+
+  marker_hits=$(grep -rlaP 'z\x00?e\x00?b\x00?r\x00?a\x00?7' "$TMP"/scan-* 2>/dev/null | wc -l || true)
+  echo "files containing marker: $marker_hits"
+  check_network
+  exit 0
+fi
+
+# Standard window check
+start_503_server
+
+run_in_kwin "esc" 15 FRANCO_TRACE_ESC=1 &
+p_esc=$!
+run_in_kwin "30s" 33 &
+p_30s=$!
+run_in_kwin "closed" 15 FRANCO_SERVER_URL="http://127.0.0.1:9" FRANCO_TRACE_TYPE="ahlan" &
+p_closed=$!
+run_in_kwin "loading" 15 FRANCO_SERVER_URL="http://127.0.0.1:$PORT503" FRANCO_TRACE_TYPE="ahlan" FRANCO_TRACE_ESC=1 &
+p_loading=$!
+wait "$p_esc" "$p_30s" "$p_closed" "$p_loading"
+
+for i in 1 2 3 4 5; do
+  run_in_kwin "plain-$i" 12
+done
+
+python3 - "$TMP" <<'PY'
+import json, os, statistics, sys
+tmp = sys.argv[1]
+def load(name):
+    rows = []
+    with open(os.path.join(tmp, f"trace-{name}.jsonl")) as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                rows.append(json.loads(line))
+    return rows
+
+shown_ms = []
+focused = 0
+for i in range(1, 6):
+    rows = load(f"plain-{i}")
+    s = [r["ms"] for r in rows if r["event"] == "shown"]
+    f = [r["id"] for r in rows if r["event"] == "focus"]
+    if s:
+        shown_ms.append(s[0])
+    if f and f[0] == "franco":
+        focused += 1
+    print(f"plain-{i}: shown={s[0] if s else None}ms focus={f[0] if f else None}")
+
+med = statistics.median(shown_ms) if shown_ms else None
+print(f"median shown: {med} ms ({len(shown_ms)}/5 runs)")
+print(f"focus franco: {focused}/5")
+
+esc_rows = load("esc")
+esc_exit = any(r["event"] == "exit" and r.get("reason") == "escape" for r in esc_rows)
+print(f"esc after blur closed: {esc_exit}")
+
+closed_rows = load("closed")
+closed_err = [r.get("message") for r in closed_rows if r["event"] == "view" and r.get("state") == "error"]
+closed_copied = any(r["event"] == "copied" for r in closed_rows)
+print(f"closed-port: error={closed_err[0] if closed_err else None} copied={closed_copied}")
+
+load_rows = load("loading")
+load_views = [(r.get("state"), r.get("message"), r.get("enterWaiting")) for r in load_rows if r["event"] == "view"]
+load_copied = any(r["event"] == "copied" for r in load_rows)
+load_exit = any(r["event"] == "exit" and r.get("reason") == "escape" for r in load_rows)
+print(f"loading: views={load_views} copied={load_copied} esc_exit={load_exit}")
+PY
+
+check_network

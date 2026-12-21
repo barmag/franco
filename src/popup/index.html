@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'"
+    />
+    <title>franco</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div id="box">
+      <textarea
+        id="franco"
+        dir="auto"
+        rows="1"
+        aria-label="Franco text"
+        placeholder="Type Franco…"
+        spellcheck="false"
+        autofocus
+      ></textarea>
+      <div id="divider"></div>
+      <div id="arabic" dir="auto" aria-live="polite"></div>
+      <div id="footer">Enter: copy · Shift+Enter: new line · Esc: close</div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
