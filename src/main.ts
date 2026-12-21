@@ -49,7 +49,10 @@ if (!app.requestSingleInstanceLock()) {
     }
   };
 
-  const convSession = new Session((text, signal) => convert(text, { signal }), sendView);
+  const convSession = new Session(
+    (text, signal, example) => convert(text, { signal, example }),
+    sendView,
+  );
 
   const waitForResultView = (wantReady = false): Promise<View> => {
     if (lastView.state === "ready" || (!wantReady && lastView.state === "error")) {
@@ -119,6 +122,7 @@ if (!app.requestSingleInstanceLock()) {
     const traceType = process.env.FRANCO_TRACE_TYPE;
     const traceSelect = process.env.FRANCO_TRACE_SELECT === "1";
     const traceEdit = process.env.FRANCO_TRACE_EDIT === "1";
+    const traceKeep = process.env.FRANCO_TRACE_KEEP === "1";
     const traceCopyFail = process.env.FRANCO_TRACE_COPY_FAIL === "1";
     if (!traceEsc && traceType === undefined && !traceSelect && !traceEdit) return;
 
@@ -165,6 +169,25 @@ if (!app.requestSingleInstanceLock()) {
       await sleep(150);
       if (target.isDestroyed()) return;
       await traceArabic(target, "edited");
+
+      if (traceKeep) {
+        await target.webContents.executeJavaScript(
+          `(() => {
+            const el = document.getElementById("franco");
+            el.value += " delwa2ty";
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          })()`,
+        );
+        await sleep(100);
+        await waitForResultView(true);
+        await sleep(150);
+        if (target.isDestroyed()) return;
+        await traceArabic(target, "kept");
+        const hasFix = (await target.webContents.executeJavaScript(
+          `document.getElementById("arabic").value.startsWith("ص\\n")`,
+        )) as boolean;
+        trace("kept", { hasFix });
+      }
 
       sendKey(target, "Return");
       if (traceCopyFail) {

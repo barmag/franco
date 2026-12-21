@@ -208,7 +208,9 @@ if [ "$MODE" = "e2e" ]; then
   p4=$!
   run_in_kwin "e2e-copyfail" 25 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 FRANCO_TRACE_COPY_FAIL=1 &
   p5=$!
-  wait "$p1" "$p2" "$p3" "$p4" "$p5"
+  run_in_kwin "e2e-keep" 25 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 FRANCO_TRACE_KEEP=1 &
+  p6=$!
+  wait "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"
 
   failed=0
   python3 - "$TMP" <<'PY' || failed=1
@@ -296,6 +298,18 @@ if not cf_edited or not cf_notice or cf_notice[0].get("chars") != cf_edited[0].g
     ok = False
 if len(cf_copied) != 1 or not cf_edited or cf_copied[0].get("chars") != cf_edited[0].get("chars"):
     print("FAIL: e2e-copyfail did not copy edited text on second Enter")
+    ok = False
+
+k_rows = load("e2e-keep")
+k_step = [r for r in k_rows if r["event"] == "arabic" and r["step"] == "kept"]
+k_fix = [r for r in k_rows if r["event"] == "kept"]
+k_copied = [r for r in k_rows if r["event"] == "copied"]
+print(f"e2e-keep: step={k_step} kept={k_fix} copied={k_copied}")
+if not k_fix or not k_fix[0].get("hasFix"):
+    print("FAIL: e2e-keep lost the edit after the Franco changed")
+    ok = False
+if not k_step or not k_copied or k_copied[0].get("chars") != k_step[0].get("chars"):
+    print("FAIL: e2e-keep did not copy the merged text")
     ok = False
 
 if not ok:
