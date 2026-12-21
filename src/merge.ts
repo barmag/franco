@@ -28,74 +28,117 @@ function align(a: string[], b: string[]): Map<number, number> {
   return map;
 }
 
-export function mergeEdit(before: string, after: string, next: string): string {
-  const B = tokenize(before);
-  const A = tokenize(after);
-  const N = tokenize(next);
+const END_MARK = /^[.?!؟…]$/u;
+
+function dropEndMarks(tokens: Token[]): Token[] {
+  let end = tokens.length;
+  while (end > 0 && END_MARK.test(tokens[end - 1].text)) end--;
+  return tokens.slice(0, end);
+}
+
+// Is `part` still in `text`, word for word? End marks at the end of `part` don't count.
+export function containsWords(text: string, part: string): boolean {
+  const T = tokenize(text);
+  const P = dropEndMarks(tokenize(part));
+  if (P.length === 0) return false;
+  return T.some((_, i) => P.every((p, k) => T[i + k]?.text === p.text));
+}
+
+type Change = { b0: number; b1: number; a0: number; a1: number }; // before[b0, b1) became after[a0, a1)
+
+function changesBetween(B: Token[], A: Token[]): Change[] {
   const kept = align(
     B.map((t) => t.text),
     A.map((t) => t.text),
   );
-  const found = align(
-    B.map((t) => t.key),
-    N.map((t) => t.key),
-  );
-
-  // Each change: before[b0, b1) became after[a0, a1).
-  const changes: [b0: number, b1: number, a0: number, a1: number][] = [];
+  const changes: Change[] = [];
   let b = 0;
   let a = 0;
   for (const [bi, ai] of [...kept, [B.length, A.length] as const]) {
-    if (bi > b || ai > a) changes.push([b, bi, a, ai]);
+    if (bi > b || ai > a) changes.push({ b0: b, b1: bi, a0: a, a1: ai });
     b = bi + 1;
     a = ai + 1;
   }
+  return changes;
+}
 
-  let out = next;
-  const splice = (start: number, end: number, text: string) => {
-    out = out.slice(0, start) + text + out.slice(end);
-  };
-  const inARow = (b0: number, b1: number, at: number) => {
-    for (let k = b0; k < b1; k++) if (found.get(k) !== at + k - b0) return false;
-    return true;
-  };
+// Where `words` sit in N with the most matching text around them, compared with before[..b0) and before[b1..).
+function findBest(N: Token[], words: Token[], B: Token[], b0: number, b1: number, needBoth: boolean) {
+  let best = { at: -1, score: -1, tie: false };
+  for (let at = 0; at + words.length <= N.length; at++) {
+    if (!words.every((w, k) => N[at + k].key === w.key)) continue;
+    const end = at + words.length;
+    let left = 0;
+    while (left < b0 && left < at && B[b0 - 1 - left].key === N[at - 1 - left].key) left++;
+    let right = 0;
+    while (b1 + right < B.length && end + right < N.length && B[b1 + right].key === N[end + right].key) right++;
+    const leftOk = b0 === 0 || left > 0;
+    const rightOk = b1 === B.length || right > 0;
+    const alone = b0 === 0 && b1 === B.length;
+    if (needBoth ? !(leftOk && rightOk) : !(alone || left > 0 || right > 0)) continue;
+    const score = left + right;
+    if (score > best.score) best = { at, score, tie: false };
+    else if (score === best.score) best.tie = true;
+  }
+  return best;
+}
 
-  for (const [b0, b1, a0, a1] of changes.reverse()) {
-    const removed = b1 - b0;
-    const added = A.slice(a0, a1);
+export function mergeEdit(before: string, after: string, next: string): string {
+  const B = tokenize(before);
+  const A = tokenize(after);
+  const N = tokenize(next);
+  const splices: { start: number; end: number; text: string }[] = [];
 
-    if (removed > 0 && added.length > 0) {
-      const at = found.get(b0);
-      if (at === undefined || !inARow(b0, b1, at)) continue;
-      splice(N[at].start, N[at + removed - 1].end, after.slice(A[a0].start, A[a1 - 1].end));
-      continue;
-    }
-
+  for (const { b0, b1, a0, a1 } of changesBetween(B, A)) {
     const hasLeft = b0 > 0;
     const hasRight = b1 < B.length;
-    const left = found.get(b0 - 1);
-    const right = found.get(b1);
-    if (!hasLeft && !hasRight) continue;
-    if ((hasLeft && left === undefined) || (hasRight && right === undefined)) continue;
-    const at = hasLeft ? left! + 1 : right! - removed;
-    if (at < 0 || !inARow(b0, b1, at)) continue;
-    if (hasLeft && hasRight && right !== at + removed) continue;
+    const old = B.slice(b0, b1);
+    let added = A.slice(a0, a1);
+    if (old.length === 0 && !hasLeft && !hasRight) continue;
 
-    if (hasLeft && hasRight) {
-      splice(N[left!].end, N[right!].start, after.slice(A[a0 - 1].end, A[a1].start));
-    } else if (removed > 0) {
-      if (hasLeft) splice(N[left!].end, N[at + removed - 1].end, "");
-      else splice(N[at].start, N[right!].start, "");
-    } else {
-      const from = hasLeft ? at : right! - added.length;
-      if (added.every((t, k) => N[from + k]?.key === t.key)) continue;
-      if (hasLeft) {
-        const gap = added.at(-1)!.text === "\n" ? /^[^\S\n]*/.exec(next.slice(N[left!].end))![0].length : 0;
-        splice(N[left!].end, N[left!].end + gap, after.slice(A[a0 - 1].end, A[a1 - 1].end));
-      } else {
-        splice(N[right!].start, N[right!].start, after.slice(A[a0].start, A[a1].start));
+    let place = findBest(N, old, B, b0, b1, old.length === 0 || added.length === 0);
+    if (place.at < 0 || place.tie) continue;
+    let end = place.at + old.length;
+
+    if (!hasRight && end < N.length && N[end].text !== "\n") {
+      const words = dropEndMarks(added);
+      if (words.length < added.length && words.length === 0) {
+        if (old.length === 0) continue;
+        place = findBest(N, old, B, b0, b1, true);
+        if (place.at < 0 || place.tie) continue;
+        end = place.at + old.length;
       }
+      added = words;
     }
+    // Already there, at least as well placed as the old words.
+    if (added.length > 0 && findBest(N, added, B, b0, b1, old.length === 0).score >= place.score) continue;
+
+    const at = place.at;
+    if (old.length > 0 && added.length > 0) {
+      splices.push({ start: N[at].start, end: N[end - 1].end, text: after.slice(added[0].start, added.at(-1)!.end) });
+    } else if (hasLeft && hasRight) {
+      splices.push({ start: N[at - 1].end, end: N[end].start, text: after.slice(A[a0 - 1].end, A[a1].start) });
+    } else if (added.length === 0) {
+      splices.push(
+        hasLeft
+          ? { start: N[at - 1].end, end: N[end - 1].end, text: "" }
+          : { start: N[at].start, end: N[end].start, text: "" },
+      );
+    } else if (hasLeft) {
+      const from = N[at - 1].end;
+      const gap = added.at(-1)!.text === "\n" ? /^[^\S\n]*/.exec(next.slice(from))![0].length : 0;
+      splices.push({ start: from, end: from + gap, text: after.slice(A[a0 - 1].end, added.at(-1)!.end) });
+    } else {
+      splices.push({ start: N[at].start, end: N[at].start, text: after.slice(added[0].start, A[a1].start) });
+    }
+  }
+
+  let out = next;
+  let limit = next.length + 1;
+  for (const s of splices.sort((x, y) => y.start - x.start)) {
+    if (s.end > limit) continue;
+    out = out.slice(0, s.start) + s.text + out.slice(s.end);
+    limit = s.start;
   }
   return out;
 }

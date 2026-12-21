@@ -428,3 +428,46 @@ test("deleting all the Arabic and changing the Franco starts fresh", async () =>
   await h.flush();
   expect(await h.session.take()).toBe("القيد حلو اوي");
 });
+
+test("respelling a fixed word drops the fix", async () => {
+  const h = makeHarness();
+  h.session.setText("el9eed");
+  h.session.convertNow();
+  h.calls[0].resolve("القيد");
+  await h.flush();
+  h.session.edit("الصيد");
+  h.session.setText("el2eed");
+  h.session.convertNow();
+  expect(h.calls[1].example).toEqual(["el9eed", "الصيد"]);
+  h.calls[1].resolve("القيد");
+  await h.flush();
+  expect(await h.session.take()).toBe("القيد");
+});
+
+test("an added word does not carry into a different message", async () => {
+  const h = makeHarness();
+  h.session.setText("ana ray7 el beit");
+  h.session.convertNow();
+  h.calls[0].resolve("أنا رايح البيت");
+  await h.flush();
+  h.session.edit("أنا مش رايح البيت");
+  h.session.setText("ana ray7 el shoghl bokra");
+  h.session.convertNow();
+  h.calls[1].resolve("أنا رايح الشغل بكرة");
+  await h.flush();
+  expect(await h.session.take()).toBe("أنا رايح الشغل بكرة");
+});
+
+test("an edit that was skipped is used again once its Franco is back", async () => {
+  const h = await fixedHarness();
+  h.session.setText("b");
+  h.session.convertNow();
+  h.calls[1].resolve("القيد حلو");
+  await h.flush();
+  expect(await h.session.take()).toBe("القيد حلو");
+  h.session.setText("a c");
+  h.session.convertNow();
+  h.calls[2].resolve("القيد حلو ده");
+  await h.flush();
+  expect(await h.session.take()).toBe("الصيد حلو ده");
+});
