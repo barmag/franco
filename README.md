@@ -48,7 +48,7 @@ After moving the test onto the shared TypeScript converter (3 examples, thinking
 Needs [Bun](https://bun.sh) (run `bun install` once), a llama.cpp build at `~/code/llama.cpp-qwen4/build-vulkan`, and the model in `~/models/gemma-4-26b-a4b-it-qat`.
 
 ```bash
-SETS="set.json set2.json" RUNS='gemma|{"enable_thinking":false,"shots":3}' \
+SETS="set.json set2.json set3.json" RUNS='gemma|{"enable_thinking":false,"shots":3}' \
   eval/go.sh 18094 gemma \
   -m ~/models/gemma-4-26b-a4b-it-qat/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf
 ```

@@ -30,6 +30,7 @@ export interface LlmOptions {
   url?: string;
   apiKey?: string;
   examples?: [string, string][];
+  maxTokens?: number;
   templateKwargs?: Record<string, unknown>;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -86,7 +87,7 @@ export async function llmConvert(text: string, opts: LlmOptions = {}): Promise<s
     headers.Authorization = `Bearer ${opts.apiKey}`;
   }
 
-  let data: any;
+  let raw: string;
   try {
     const res = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",
@@ -94,7 +95,7 @@ export async function llmConvert(text: string, opts: LlmOptions = {}): Promise<s
       body: JSON.stringify({
         messages: buildMessages(text, opts.examples),
         temperature: 0,
-        max_tokens: maxTokensFor(text),
+        max_tokens: opts.maxTokens ?? maxTokensFor(text),
         chat_template_kwargs: opts.templateKwargs ?? { enable_thinking: false },
       }),
       signal: controller.signal,
@@ -106,7 +107,7 @@ export async function llmConvert(text: string, opts: LlmOptions = {}): Promise<s
       const body = await res.text();
       throw new ConvertError("failed", body || `HTTP ${res.status}`);
     }
-    data = await res.json();
+    raw = await res.text();
   } catch (err) {
     if (err instanceof ConvertError) {
       throw err;
@@ -123,9 +124,20 @@ export async function llmConvert(text: string, opts: LlmOptions = {}): Promise<s
     opts.signal?.removeEventListener("abort", abortFromCaller);
   }
 
+  let data: any;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new ConvertError("failed", "Unreadable reply from model");
+  }
+
   const choice = data?.choices?.[0];
   if (choice?.finish_reason === "length") {
     throw new ConvertError("cut-off", "Too long to convert");
   }
-  return String(choice?.message?.content ?? "").trim();
+  const content = String(choice?.message?.content ?? "").trim();
+  if (!content) {
+    throw new ConvertError("failed", "Empty reply from model");
+  }
+  return content;
 }

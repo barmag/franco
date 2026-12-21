@@ -173,6 +173,40 @@ test("abort rejects with AbortError", async () => {
   );
 });
 
+test("maxTokens overrides maxTokensFor", async () => {
+  const seen: { maxTokens: number | null } = { maxTokens: null };
+  await withServer(
+    async (req) => {
+      seen.maxTokens = ((await req.json()) as any).max_tokens;
+      return chatResponse("تمام");
+    },
+    async (url) => {
+      await llmConvert("tmam", { url, maxTokens: 400 });
+    },
+  );
+  expect(seen.maxTokens).toBe(400);
+});
+
+test("empty or whitespace reply is failed", async () => {
+  for (const content of ["", "   \n  ", null]) {
+    await withServer(
+      () => Response.json({ choices: [{ message: { content }, finish_reason: "stop" }] }),
+      async (url) => {
+        await expectConvertError(llmConvert("test", { url }), "failed");
+      },
+    );
+  }
+});
+
+test("unreadable non-JSON reply is failed", async () => {
+  await withServer(
+    () => new Response("<html>bad gateway</html>", { status: 200 }),
+    async (url) => {
+      await expectConvertError(llmConvert("test", { url }), "failed");
+    },
+  );
+});
+
 test("readKey trims the trailing newline", () => {
   const dir = mkdtempSync(join(tmpdir(), "franco-key-"));
   try {

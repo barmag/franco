@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConvertError } from "../src/errors";
-import { buildMessages, EXAMPLES, llmConvert } from "../src/llm";
+import { buildMessages, EXAMPLES, llmConvert, maxTokensFor } from "../src/llm";
 import { scoreAnswer } from "./score";
 
 const [evalDir, port, tag, kwJson, setFile = "set.json"] = process.argv.slice(2);
@@ -58,13 +58,14 @@ async function ask(text: string): Promise<{ answer: string; dt: number; errorKin
     const answer = await llmConvert(text, {
       url,
       examples: shotList,
+      maxTokens: Math.max(400, maxTokensFor(text)),
       templateKwargs: kw,
       timeoutMs: 180_000,
     });
     return { answer, dt: (performance.now() - t0) / 1000 };
   } catch (err) {
     const dt = (performance.now() - t0) / 1000;
-    if (err instanceof ConvertError) {
+    if (err instanceof ConvertError && err.kind !== "not-running" && err.kind !== "loading") {
       return { answer: "", dt, errorKind: err.kind };
     }
     throw err;
