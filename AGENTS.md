@@ -10,9 +10,15 @@ Instructions for AI agents working in this repo. Read `README.md` first for the 
 - Be quick to reach from any app.
 - Run on a local model. Do not send the user's text to an online service.
 
+## Decided
+
+- **TypeScript with Electron:** ran directly on Wayland at 1.25 scaling in the trial with no focus or sizing workarounds.
+- **Bun:** installs packages, runs tests and bundles the app without extra tools.
+- **Shared `convert()` (`src/convert.ts`):** the eval runner and future UI call the same backend code, so test scores reflect the real tool.
+
 ## Not decided
 
-The interaction style, language, UI toolkit and name are open. Do not pick one silently or build as if it were settled. When the work needs one of them, recommend an option and let the user choose.
+The interaction style and name are open. Do not pick one silently or build as if it were settled. When the work needs one of them, recommend an option and let the user choose.
 
 ## How to work
 
@@ -39,6 +45,7 @@ The interaction style, language, UI toolkit and name are open. Do not pick one s
 
 ## Testing
 
+- The test runs on Bun (`eval/run.ts`), and `eval/score.test.ts` guards the scorer against all 216 saved error counts in `eval/results/`.
 - Run the test in `README.md` after changing the prompt, examples, model or model settings, and report the scores before and after.
 - Never copy test sentences into the prompt or examples. That makes the scores meaningless.
 - Read the wrong answers, not just the score. A fluent sentence with a different meaning is worse than a spelling slip.
