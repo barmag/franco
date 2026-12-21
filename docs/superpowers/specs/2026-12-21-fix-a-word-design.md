@@ -1,6 +1,6 @@
 # Fix a word in the popup
 
-Status: waiting for approval. Date: 2026-12-21.
+Status: approved. Date: 2026-12-21.
 
 ## Why
 
@@ -36,7 +36,7 @@ Click a word in the Arabic. The cursor goes there and KDE's on-screen Arabic key
 
 - You can edit the Arabic only when it matches the Franco in the box. While it is converting, or showing an error, it is read-only.
 - Enter copies exactly what you see, including your edits. If you have deleted all the Arabic, Enter does nothing.
-- Changing the Franco converts the whole message again and replaces your edits.
+- Changing the Franco converts the whole message again and replaces your edits. (Replaced by [2026-12-21-keep-edits-design.md](2026-12-21-keep-edits-design.md).)
 - Shift+Enter adds a line. Esc closes without copying. Both work the same as in the Franco field.
 - Corrections aren't remembered.
 

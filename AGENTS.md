@@ -16,7 +16,7 @@ Instructions for AI agents working in this repo. Read `README.md` first for the 
 - **Bun:** installs packages, runs tests and bundles the app without extra tools.
 - **Shared `convert()` (`src/convert.ts`):** the eval runner and popup call the same backend code, so test scores reflect the real tool.
 - **Popup box:** lets you check the Arabic before using it without depending on simulated copy/paste in other apps, and reuses the same page and converter later.
-- **Editable Arabic with KDE's on-screen keyboard:** the Arabic field is editable when ready, and KDE's on-screen keyboard (`plasma-keyboard` via KWin D-Bus) is how you type Arabic in it.
+- **Editable Arabic with KDE's on-screen keyboard:** the Arabic field is editable when ready, and KDE's on-screen keyboard (`plasma-keyboard` via KWin D-Bus) is how you type Arabic in it. Edits are kept across Franco changes by passing the latest edit as an extra example and merging remembered edits with `src/merge.ts`.
 
 ## Not decided
 
