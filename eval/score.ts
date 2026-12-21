@@ -8,7 +8,7 @@ export function norm(t: string): string[] {
     .replaceAll("ة", "ه")
     .replaceAll("’", "'")
     .replace(/[^\p{L}\p{N}_\s']/gu, " ")
-    .replace(/(^|\s)(ال|لل|بت|و)\s+(?=[a-z0-9]|\S)/g, "$1$2")
+    .replace(/(^|\s)(ال|لل|بت|و|ف)\s+(?=[a-z0-9]|\S)/g, "$1$2")
     .trim();
   return s ? s.split(/\s+/) : [];
 }

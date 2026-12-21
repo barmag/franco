@@ -41,7 +41,7 @@ After moving the test onto the shared TypeScript converter (3 examples, thinking
 
 - `set.json`: 22/24 exact, 98.7% words right (153/155), median 0.26s, max 0.34s
 - `set2.json`: 12/12 exact, 100.0% words right (72/72), median 0.26s, max 0.37s
-- `set3.json` (8 longer messages, 46–65 words, 4 multi-line, also AI-written): 0/8 exact, 92.8% words right (322/347), line breaks kept 4/4, median 1.22s, max 1.65s
+- `set3.json` (8 longer messages, 46–65 words, 4 multi-line, also AI-written): 1/8 exact, 95.1% words right (330/347), line breaks kept 4/4, median 1.24s, max 1.67s
 
 ## Run the test
 
