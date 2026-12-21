@@ -10,7 +10,7 @@ Type Egyptian Arabic in Latin letters (Franco / Arabizi) and get Arabic script, 
 عملت push لل code على GitHub بس ال tests لسه بتfail
 ```
 
-**Status:** boilerplate. The model is chosen and tested. The tool itself is not designed or built yet.
+**Status:** Sprint 1 MVP working on KDE Plasma (Wayland). Press `Meta+F` to open the popup, type Franco, and press Enter to copy the Arabic.
 
 ## Why
 
@@ -53,7 +53,30 @@ SETS="set.json set2.json set3.json" RUNS='gemma|{"enable_thinking":false,"shots"
   -m ~/models/gemma-4-26b-a4b-it-qat/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf
 ```
 
-This starts a temporary server, runs both sets, prints the scores and stops the server.
+This starts a temporary server, runs all three sets, prints the scores and stops the server.
+
+## Install and use (KDE on Wayland)
+
+```bash
+bun install
+bunx install-electron
+bun run build
+linux/setup.sh
+```
+
+`linux/setup.sh` creates an API key at `~/.config/franco/server.key` (mode 600), installs and enables the `franco-model` user service (which keeps Gemma loaded on `127.0.0.1:18095`, using about 14 GB from login onward), and registers `Meta+F`.
+
+- **`Meta+F`:** open the popup (or bring it forward if already open)
+- **Type:** converts automatically after a short pause (`Shift+Enter` adds a new line)
+- **`Enter`:** copy the Arabic and close (waits while the model loads or finishes converting)
+- **Select + `Ctrl+C`:** copy part of the Arabic without closing
+- **`Esc`:** stop waiting if Enter is waiting, otherwise close without changing the clipboard
+
+To remove the service and hotkey (keeping `~/.config/franco/server.key`):
+
+```bash
+linux/setup.sh remove
+```
 
 ## Layout
 
@@ -62,8 +85,9 @@ This starts a temporary server, runs both sets, prints the scores and stops the 
 | `AGENTS.md` | Instructions for AI coding agents |
 | `CLAUDE.md` | Points Claude Code to `AGENTS.md` |
 | `LICENSE` | MITNC-1.0 license text |
-| `src/` | Shared converter, prompt, examples and error types |
-| `test/` | Unit tests for the converter |
+| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `trace.ts`, `popup/`) |
+| `test/` | Unit tests for the converter and popup session |
+| `linux/` | Model service template, `.desktop` hotkey entry, `setup.sh`, and hidden KDE `window-check.sh` |
 | `eval/set.json`, `eval/set2.json`, `eval/set3.json` | Test sentences with accepted answers, separated by `\|` (`set3.json` covers longer and multi-line messages) |
 | `eval/shots.json` | 17 extra examples for the prompt (3 more are in `src/llm.ts`) |
 | `eval/run.ts`, `eval/score.ts`, `eval/score.test.ts`, `eval/go.sh` | Scoring, test runner and scorer parity test |
@@ -71,8 +95,7 @@ This starts a temporary server, runs both sets, prints the scores and stops the 
 
 ## Not decided yet
 
-- How it works day to day: a popup box, converting text in place, or both
-- Final name
+- Final name ("franco" is provisional)
 
 ## License
 
