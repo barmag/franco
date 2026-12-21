@@ -43,12 +43,13 @@ input.addEventListener("input", () => {
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
+    if (e.repeat) return;
     window.franco.escape();
     return;
   }
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    if (e.isComposing) return;
+    if (e.isComposing || e.repeat) return;
     clearDebounce();
     window.franco.enter();
   }
