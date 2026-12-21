@@ -69,6 +69,7 @@ linux/setup.sh
 - **`Meta+F`:** open the popup (or bring it forward if already open)
 - **Type:** converts automatically after a short pause (`Shift+Enter` adds a new line)
 - **`Enter`:** copy the Arabic and close (waits while the model loads or finishes converting)
+- **Click a word in the Arabic:** fix it with KDE's on-screen keyboard, or your own. Changing the Franco afterwards converts again and replaces your fixes
 - **Select + `Ctrl+C`:** copy part of the Arabic without closing
 - **`Esc`:** stop waiting if Enter is waiting, otherwise close without changing the clipboard
 
@@ -85,8 +86,8 @@ linux/setup.sh remove
 | `AGENTS.md` | Instructions for AI coding agents |
 | `CLAUDE.md` | Points Claude Code to `AGENTS.md` |
 | `LICENSE` | MITNC-1.0 license text |
-| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `trace.ts`, `popup/`) |
-| `test/` | Unit tests for the converter and popup session |
+| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `keyboard.ts`, `trace.ts`, `popup/`) |
+| `test/` | Unit tests for the converter, popup session, and keyboard helper |
 | `linux/` | Model service template, `.desktop` hotkey entry, `setup.sh`, and hidden KDE `window-check.sh` |
 | `eval/set.json`, `eval/set2.json`, `eval/set3.json` | Test sentences with accepted answers, separated by `\|` (`set3.json` covers longer and multi-line messages) |
 | `eval/shots.json` | 17 extra examples for the prompt (3 more are in `src/llm.ts`) |

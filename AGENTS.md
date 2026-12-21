@@ -16,6 +16,7 @@ Instructions for AI agents working in this repo. Read `README.md` first for the 
 - **Bun:** installs packages, runs tests and bundles the app without extra tools.
 - **Shared `convert()` (`src/convert.ts`):** the eval runner and popup call the same backend code, so test scores reflect the real tool.
 - **Popup box:** lets you check the Arabic before using it without depending on simulated copy/paste in other apps, and reuses the same page and converter later.
+- **Editable Arabic with KDE's on-screen keyboard:** the Arabic field is editable when ready, and KDE's on-screen keyboard (`plasma-keyboard` via KWin D-Bus) is how you type Arabic in it.
 
 ## Not decided
 
@@ -62,5 +63,9 @@ Known misses with Gemma: `bayez` gives بايز (should be بايظ), and `enta 
 - `ydotoold` is running with its socket at `/tmp/.ydotool_socket`, so `ydotool` should be able to press `Ctrl+V` (not tried yet).
 - `wl-copy` and `wl-paste` are installed. So are GTK 4 and PySide6 for the system Python.
 - `linux/window-check.sh` runs popup, focus, Esc, error-state, and network checks inside hidden `kwin_wayland --virtual` sessions (pass `e2e` once `franco-model` is running).
+- KDE's on-screen keyboard commands (via `busctl`, in `src/keyboard.ts`):
+  - Show: `busctl --user call org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard forceActivate`
+  - Hide: `busctl --user set-property org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard active b false`
+  - In a hidden `kwin_wayland --virtual` session, KWin needs `--inputmethod "$(command -v plasma-keyboard)"` (plus `VirtualKeyboardMode=1` under `[Wayland]` in `kwinrc` and `enabledLocales=ar_AR` under `[General]` in `plasmakeyboardrc`) for the keyboard to appear.
 - `.desktop` hotkeys in `~/.local/share/applications/` register with `kbuildsycoca6` without a re-login.
 - Electron 45 traps: run `bunx install-electron` after `bun install` (no postinstall download); resolve app files with `app.getAppPath()`, never `__dirname` (Bun fixes `__dirname` to `src/`); stop Electron's background dictionary/network downloads with both `app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND")` before `ready` and `session.defaultSession.setSpellCheckerLanguages([])` after `ready`.
