@@ -1,0 +1,9 @@
+[Unit]
+Description=franco local model server
+
+[Service]
+ExecStart=@LLAMA_SERVER@ --host 127.0.0.1 --port 18095 -ngl 99 -c 8192 -np 1 --jinja --no-ui --api-key-file %h/.config/franco/server.key -m @MODEL@
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

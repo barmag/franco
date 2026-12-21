@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=franco
+Exec=@ELECTRON@ @REPO@
+NoDisplay=true
+StartupNotify=true
+X-KDE-Shortcuts=Meta+F
