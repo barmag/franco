@@ -37,9 +37,15 @@ Gemma takes about 0.3 seconds per sentence. Repeat runs can differ by a point or
 
 The test sentences and their answers were written by an AI assistant, not collected from real messages, so treat these numbers as a guide.
 
+After moving the test onto the shared TypeScript converter (3 examples, thinking off):
+
+- `set.json`: 22/24 exact, 98.7% words right (153/155), median 0.26s, max 0.34s
+- `set2.json`: 12/12 exact, 100.0% words right (72/72), median 0.26s, max 0.37s
+- `set3.json` (8 longer messages, 46–65 words, 4 multi-line, also AI-written): 0/8 exact, 92.8% words right (322/347), line breaks kept 4/4, median 1.22s, max 1.65s
+
 ## Run the test
 
-Needs a llama.cpp build at `~/code/llama.cpp-qwen4/build-vulkan` and the model in `~/models/gemma-4-26b-a4b-it-qat`.
+Needs [Bun](https://bun.sh) (run `bun install` once), a llama.cpp build at `~/code/llama.cpp-qwen4/build-vulkan`, and the model in `~/models/gemma-4-26b-a4b-it-qat`.
 
 ```bash
 SETS="set.json set2.json" RUNS='gemma|{"enable_thinking":false,"shots":3}' \
@@ -56,15 +62,16 @@ This starts a temporary server, runs both sets, prints the scores and stops the 
 | `AGENTS.md` | Instructions for AI coding agents |
 | `CLAUDE.md` | Points Claude Code to `AGENTS.md` |
 | `LICENSE` | MITNC-1.0 license text |
-| `eval/set.json`, `eval/set2.json` | Test sentences with accepted answers, separated by `\|` |
-| `eval/shots.json` | 17 extra examples for the prompt (3 more are in `run.py`) |
-| `eval/run.py`, `eval/go.sh` | Prompt, scoring and test runner |
+| `src/` | Shared converter, prompt, examples and error types |
+| `test/` | Unit tests for the converter |
+| `eval/set.json`, `eval/set2.json`, `eval/set3.json` | Test sentences with accepted answers, separated by `\|` (`set3.json` covers longer and multi-line messages) |
+| `eval/shots.json` | 17 extra examples for the prompt (3 more are in `src/llm.ts`) |
+| `eval/run.ts`, `eval/score.ts`, `eval/score.test.ts`, `eval/go.sh` | Scoring, test runner and scorer parity test |
 | `eval/results/` | Saved model answers |
 
 ## Not decided yet
 
 - How it works day to day: a popup box, converting text in place, or both
-- Language and UI toolkit
 - Final name
 
 ## License

@@ -73,10 +73,14 @@ async function ask(text: string): Promise<{ answer: string; dt: number; errorKin
 
 await ask("ahlan");
 
+const countNewlines = (s: string) => (s.match(/\n/g) ?? []).length;
+
 const items = JSON.parse(readFileSync(join(evalDir, setFile), "utf8")) as [string, string][];
 let totalErrors = 0;
 let totalWords = 0;
 let exact = 0;
+let multiLineTotal = 0;
+let multiLineKept = 0;
 const times: number[] = [];
 const out: [string, string, number, number][] = [];
 
@@ -87,6 +91,13 @@ for (const [q, ref] of items) {
   totalWords += words;
   if (errors === 0) {
     exact++;
+  }
+  const qLines = countNewlines(q);
+  if (qLines > 0) {
+    multiLineTotal++;
+    if (countNewlines(answer) === qLines) {
+      multiLineKept++;
+    }
   }
   times.push(dt);
   out.push([q, answer, errors, Math.round(dt * 100) / 100]);
@@ -102,5 +113,8 @@ const max = times[times.length - 1].toFixed(2);
 console.log(
   `== ${tag}: sentences exact ${exact}/${out.length}, words right ${pct}% (${totalWords - totalErrors}/${totalWords}), median ${median}s max ${max}s`,
 );
+if (multiLineTotal > 0) {
+  console.log(`line breaks kept ${multiLineKept}/${multiLineTotal}`);
+}
 
 writeFileSync(join(evalDir, `out-${tag}-${out.length}.json`), JSON.stringify(out));
