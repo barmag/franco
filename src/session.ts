@@ -1,5 +1,5 @@
 import { ConvertError } from "./errors";
-import { mergeEdit } from "./merge";
+import { containsWords, mergeEdit } from "./merge";
 
 type Edit = { franco: string; before: string; after: string };
 
@@ -181,7 +181,9 @@ export class Session {
         }
         let arabic = raw;
         for (const edit of this.edits) {
-          arabic = mergeEdit(edit.before, edit.after, arabic);
+          if (containsWords(target, edit.franco)) {
+            arabic = mergeEdit(edit.before, edit.after, arabic);
+          }
         }
         this.inFlight = undefined;
         this.inFlightText = undefined;
