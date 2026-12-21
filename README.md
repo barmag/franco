@@ -69,7 +69,7 @@ linux/setup.sh
 - **`Meta+F`:** open the popup (or bring it forward if already open)
 - **Type:** converts automatically after a short pause (`Shift+Enter` adds a new line)
 - **`Enter`:** copy the Arabic and close (waits while the model loads or finishes converting)
-- **Click a word in the Arabic:** fix it with KDE's on-screen keyboard, or your own. Changing the Franco afterwards keeps your fixes, unless you change the word you fixed
+- **Click a word in the Arabic:** fix it with KDE's on-screen keyboard, or your own. Adding to the Franco afterwards keeps your changes. If you change the part you already converted, fixed words usually stay, but words you added or removed don't
 - **Select + `Ctrl+C`:** copy part of the Arabic without closing
 - **`Esc`:** stop waiting if Enter is waiting, otherwise close without changing the clipboard
 
