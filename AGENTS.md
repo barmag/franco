@@ -19,8 +19,16 @@ The interaction style, language, UI toolkit and name are open. Do not pick one s
 - Build the smallest thing that works. No extra services, settings or abstractions until they are needed.
 - Make the change that was asked for first, then suggest others.
 - Explain things in plain language and keep replies short.
-- Do not commit or push unless asked.
+- Follow the rules under Git below.
 - The license is MITNC-1.0 (`LICENSE`). In package metadata use `LicenseRef-MITNC-1.0`. Do not change the license, and keep the notices of any third-party code.
+
+## Git
+
+- The repo is public. Before each commit, check the staged files for real messages, keys and personal details.
+- `main` always works. Work on short branches made from it, and merge each through a pull request with "Rebase and merge", so every commit is kept.
+- When working through an approved plan, commit once per finished task, with its tests passing. Put any score change in the message. Commit other work only when asked.
+- Ask before pushing, opening a pull request, merging or tagging.
+- Commit only with GitHub's private address. If `git config user.email` doesn't end in `users.noreply.github.com`, stop and fix it for this repo first.
 
 ## Model
 
