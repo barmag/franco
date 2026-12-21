@@ -8,6 +8,7 @@ declare global {
 }
 
 const DEBOUNCE_MS = 300;
+const KEYBOARD_DELAY_MS = 300;
 const DEFAULT_FOOTER = "Enter: copy · Shift+Enter: new line · Esc: close";
 const WAITING_FOOTER = "Copies when ready · Esc: stop waiting";
 
@@ -17,7 +18,34 @@ const arabic = document.getElementById("arabic") as HTMLTextAreaElement;
 const footer = document.getElementById("footer") as HTMLDivElement;
 
 let debounceTimer: number | undefined;
+let keyboardTimer: number | undefined;
+let keyboardOpened = false;
+let francoMouseDown = false;
+let hideOnFrancoMouseUp = false;
 let lastFocused: HTMLTextAreaElement = input;
+
+const clearKeyboardTimer = () => {
+  if (keyboardTimer !== undefined) {
+    window.clearTimeout(keyboardTimer);
+    keyboardTimer = undefined;
+  }
+};
+
+const showKeyboardSoon = () => {
+  clearKeyboardTimer();
+  keyboardTimer = window.setTimeout(() => {
+    keyboardTimer = undefined;
+    keyboardOpened = true;
+    window.franco.keyboard(true);
+  }, KEYBOARD_DELAY_MS);
+};
+
+const hideKeyboard = () => {
+  clearKeyboardTimer();
+  if (!keyboardOpened) return;
+  keyboardOpened = false;
+  window.franco.keyboard(false);
+};
 
 const showFooter = (enterWaiting: boolean) => {
   footer.textContent = enterWaiting ? WAITING_FOOTER : DEFAULT_FOOTER;
@@ -74,8 +102,38 @@ const keepFocus = () => {
   }, 0);
 };
 
+arabic.addEventListener("mousedown", () => {
+  clearKeyboardTimer();
+});
+
+arabic.addEventListener("click", (e) => {
+  if (arabic.readOnly) return;
+  if (arabic.selectionEnd > arabic.selectionStart && e.detail === 1) return;
+  showKeyboardSoon();
+});
+
+input.addEventListener("mousedown", () => {
+  francoMouseDown = true;
+});
+
+window.addEventListener("mouseup", () => {
+  francoMouseDown = false;
+  if (hideOnFrancoMouseUp) {
+    hideOnFrancoMouseUp = false;
+    hideKeyboard();
+  }
+});
+
 input.addEventListener("focus", () => {
   lastFocused = input;
+  clearKeyboardTimer();
+  if (keyboardOpened) {
+    if (francoMouseDown) {
+      hideOnFrancoMouseUp = true;
+    } else {
+      hideKeyboard();
+    }
+  }
 });
 
 arabic.addEventListener("focus", () => {
