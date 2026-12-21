@@ -250,3 +250,72 @@ test("enterWaiting is true only while Enter waits", async () => {
   await p4;
   expect(h4.last()?.enterWaiting).toBe(false);
 });
+
+async function readyHarness(arabic: string) {
+  const h = makeHarness();
+  h.session.setText("a");
+  h.session.convertNow();
+  h.calls[0].resolve(arabic);
+  await h.flush();
+  return h;
+}
+
+test("Enter copies the edited text, and the page is not redrawn", async () => {
+  const h = await readyHarness("القيد");
+  const before = h.events.length;
+  h.session.edit("الصيد");
+  expect(h.events.length).toBe(before);
+  expect(await h.session.take()).toBe("الصيد");
+  expect(h.calls.length).toBe(1);
+});
+
+test("line breaks in an edit are kept", async () => {
+  const h = await readyHarness("أ");
+  h.session.edit("أ\nب");
+  expect(await h.session.take()).toBe("أ\nب");
+});
+
+test("an edit is ignored while converting", async () => {
+  const h = await readyHarness("أ");
+  h.session.setText("b");
+  h.session.convertNow();
+  h.session.edit("قديم");
+  h.calls[1].resolve("ب");
+  await h.flush();
+  expect(await h.session.take()).toBe("ب");
+});
+
+test("an edit is ignored after an error", async () => {
+  const h = makeHarness();
+  h.session.setText("a");
+  h.session.convertNow();
+  h.calls[0].reject(new ConvertError("not-running", "down"));
+  await h.flush();
+  h.session.edit("قديم");
+  const p = h.session.take();
+  expect(h.calls.length).toBe(2);
+  h.calls[1].resolve("أ");
+  expect(await p).toBe("أ");
+});
+
+test("changing the Franco discards edits, even when it is changed back", async () => {
+  const h = await readyHarness("أ");
+  h.session.edit("معدل");
+  h.session.setText("a ");
+  h.session.setText("a");
+  h.session.convertNow();
+  expect(h.calls.length).toBe(2);
+  h.calls[1].resolve("أ");
+  await h.flush();
+  expect(await h.session.take()).toBe("أ");
+});
+
+test("an emptied result copies nothing until something is typed", async () => {
+  const h = await readyHarness("أ");
+  h.session.edit(" \n");
+  expect(await h.session.take()).toBeNull();
+  expect(h.last()?.enterWaiting).toBe(false);
+  expect(h.calls.length).toBe(1);
+  h.session.edit("ب");
+  expect(await h.session.take()).toBe("ب");
+});
