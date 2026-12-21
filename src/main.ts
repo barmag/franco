@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, session } from "electron";
 import { homedir } from "node:os";
 import path, { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -40,8 +40,9 @@ if (!app.requestSingleInstanceLock()) {
       win.webContents.send("view", v, enterWaiting);
     }
     if (v.state === "ready" || v.state === "error") {
-      while (traceWaiters.length > 0) {
-        traceWaiters.shift()!(v);
+      const pending = traceWaiters.splice(0);
+      for (const cb of pending) {
+        cb(v);
       }
     }
   };
@@ -238,6 +239,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
     session.defaultSession.setSpellCheckerLanguages([]);
     const popupDir = join(app.getAppPath(), "dist", "popup");
     const allowedPrefix = pathToFileURL(popupDir + path.sep).href;

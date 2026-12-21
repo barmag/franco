@@ -68,5 +68,6 @@ render "$SCRIPT_DIR/franco.desktop.in" "$DESKTOP_FILE"
 
 kbuildsycoca6 >/dev/null 2>&1 || true
 systemctl --user daemon-reload
-systemctl --user enable --now "$SERVICE_NAME"
-echo "Installed $SERVICE_FILE and $DESKTOP_FILE, and enabled $SERVICE_NAME."
+systemctl --user enable "$SERVICE_NAME"
+systemctl --user restart "$SERVICE_NAME"
+echo "Installed $SERVICE_FILE and $DESKTOP_FILE, and enabled/restarted $SERVICE_NAME."

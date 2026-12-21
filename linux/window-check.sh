@@ -144,7 +144,9 @@ for path in sorted(glob.glob(os.path.join(tmp, "net-*.json"))):
     for m in url_re.findall(text):
         bad_urls.add((os.path.basename(path), m))
 
+failed = False
 if bad_urls:
+    failed = True
     for name, url in sorted(bad_urls):
         print(f"OUTSIDE URL ({name}): {url}")
 else:
@@ -162,10 +164,14 @@ for path in sorted(glob.glob(os.path.join(tmp, "ss-*.log"))):
                 bad_conns.add((os.path.basename(path), peer))
 
 if bad_conns:
+    failed = True
     for name, peer in sorted(bad_conns):
         print(f"OUTSIDE CONNECTION ({name}): {peer}")
 else:
     print("no outside connections")
+
+if failed:
+    sys.exit(1)
 PY
 }
 
@@ -178,7 +184,8 @@ if [ "$MODE" = "e2e" ]; then
   p3=$!
   wait "$p1" "$p2" "$p3"
 
-  python3 - "$TMP" <<'PY'
+  failed=0
+  python3 - "$TMP" <<'PY' || failed=1
 import json, os, sys
 tmp = sys.argv[1]
 def load(name):
@@ -190,22 +197,44 @@ def load(name):
                 rows.append(json.loads(line))
     return rows
 
-for name in ["e2e-1line", "e2e-3line"]:
+ok = True
+max_heights = {}
+for name, want_lines in [("e2e-1line", 1), ("e2e-3line", 3)]:
     rows = load(name)
     copied = [r for r in rows if r["event"] == "copied"]
     sizes = [r["height"] for r in rows if r["event"] == "size"]
-    max_h = max(sizes) if sizes else None
-    print(f"{name}: copied={copied[0] if copied else None}, max_height={max_h}, sizes={sizes}")
+    max_h = max(sizes) if sizes else 0
+    max_heights[name] = max_h
+    c = copied[0] if copied else None
+    print(f"{name}: copied={c}, max_height={max_h}, sizes={sizes}")
+    if not c or c.get("lines") != want_lines or not c.get("hasArabic"):
+        print(f"FAIL: {name} did not copy expected {want_lines}-line Arabic text")
+        ok = False
+
+if max_heights["e2e-3line"] <= max_heights["e2e-1line"]:
+    print("FAIL: 3-line window was not taller than 1-line window")
+    ok = False
 
 sel_rows = load("e2e-select")
 sels = [r for r in sel_rows if r["event"] == "select"]
-print(f"e2e-select: select={sels[0] if sels else None}")
+sel = sels[0] if sels else None
+print(f"e2e-select: select={sel}")
+if not sel or not sel.get("nonEmpty"):
+    print("FAIL: selection did not survive")
+    ok = False
+
+if not ok:
+    sys.exit(1)
 PY
 
   marker_hits=$(grep -rlaP 'z\x00?e\x00?b\x00?r\x00?a\x00?7' "$TMP"/scan-* 2>/dev/null | wc -l || true)
   echo "files containing marker: $marker_hits"
-  check_network
-  exit 0
+  if [ "$marker_hits" -ne 0 ]; then
+    echo "FAIL: marker found in $marker_hits file(s)"
+    failed=1
+  fi
+  check_network || failed=1
+  exit "$failed"
 fi
 
 # Standard window check
@@ -225,7 +254,8 @@ for i in 1 2 3 4 5; do
   run_in_kwin "plain-$i" 12
 done
 
-python3 - "$TMP" <<'PY'
+failed=0
+python3 - "$TMP" <<'PY' || failed=1
 import json, os, statistics, sys
 tmp = sys.argv[1]
 def load(name):
@@ -237,6 +267,7 @@ def load(name):
                 rows.append(json.loads(line))
     return rows
 
+ok = True
 shown_ms = []
 focused = 0
 for i in range(1, 6):
@@ -252,21 +283,47 @@ for i in range(1, 6):
 med = statistics.median(shown_ms) if shown_ms else None
 print(f"median shown: {med} ms ({len(shown_ms)}/5 runs)")
 print(f"focus franco: {focused}/5")
+if len(shown_ms) != 5:
+    print(f"FAIL: app only appeared in {len(shown_ms)}/5 plain runs")
+    ok = False
+if focused != 5:
+    print(f"FAIL: focus was franco in {focused}/5 runs")
+    ok = False
 
 esc_rows = load("esc")
 esc_exit = any(r["event"] == "exit" and r.get("reason") == "escape" for r in esc_rows)
 print(f"esc after blur closed: {esc_exit}")
+if not esc_exit:
+    print("FAIL: Esc after blur did not close the app")
+    ok = False
 
 closed_rows = load("closed")
 closed_err = [r.get("message") for r in closed_rows if r["event"] == "view" and r.get("state") == "error"]
 closed_copied = any(r["event"] == "copied" for r in closed_rows)
 print(f"closed-port: error={closed_err[0] if closed_err else None} copied={closed_copied}")
+if not closed_err or "The model isn't running" not in closed_err[0] or closed_copied:
+    print("FAIL: closed-port run did not behave as expected")
+    ok = False
 
 load_rows = load("loading")
 load_views = [(r.get("state"), r.get("message"), r.get("enterWaiting")) for r in load_rows if r["event"] == "view"]
 load_copied = any(r["event"] == "copied" for r in load_rows)
 load_exit = any(r["event"] == "exit" and r.get("reason") == "escape" for r in load_rows)
 print(f"loading: views={load_views} copied={load_copied} esc_exit={load_exit}")
+wait_idx = next((i for i, v in enumerate(load_views) if v == ("error", "Loading the model…", True)), None)
+stop_idx = next((i for i, v in enumerate(load_views) if wait_idx is not None and i > wait_idx and v == ("error", "Loading the model…", False)), None)
+if wait_idx is None or stop_idx is None or load_copied or not load_exit:
+    print("FAIL: loading run did not behave as expected")
+    ok = False
+
+s30_rows = load("30s")
+if not any(r["event"] == "shown" for r in s30_rows):
+    print("FAIL: 30s run never showed the app")
+    ok = False
+
+if not ok:
+    sys.exit(1)
 PY
 
-check_network
+check_network || failed=1
+exit "$failed"
