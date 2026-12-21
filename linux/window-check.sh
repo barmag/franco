@@ -182,7 +182,11 @@ if [ "$MODE" = "e2e" ]; then
   p2=$!
   run_in_kwin "e2e-select" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_SELECT=1 &
   p3=$!
-  wait "$p1" "$p2" "$p3"
+  run_in_kwin "e2e-edit" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 &
+  p4=$!
+  run_in_kwin "e2e-copyfail" 20 FRANCO_TRACE_TYPE="sabah el 5eir ya zebra7" FRANCO_TRACE_EDIT=1 FRANCO_TRACE_COPY_FAIL=1 &
+  p5=$!
+  wait "$p1" "$p2" "$p3" "$p4" "$p5"
 
   failed=0
   python3 - "$TMP" <<'PY' || failed=1
@@ -221,6 +225,39 @@ sel = sels[0] if sels else None
 print(f"e2e-select: select={sel}")
 if not sel or not sel.get("nonEmpty"):
     print("FAIL: selection did not survive")
+    ok = False
+
+edit_rows = load("e2e-edit")
+a = {r["step"]: r for r in edit_rows if r["event"] == "arabic"}
+edit_copied = [r for r in edit_rows if r["event"] == "copied"]
+print(f"e2e-edit: arabic={a} copied={edit_copied}")
+if not (a.get("empty", {}).get("readOnly") and not a.get("ready", {}).get("readOnly", True)):
+    print("FAIL: e2e-edit readOnly state was wrong")
+    ok = False
+if a.get("selected", {}).get("chars", 0) <= 0:
+    print("FAIL: e2e-edit double-click did not select a word")
+    ok = False
+want_chars = a.get("ready", {}).get("chars", -1) - a.get("selected", {}).get("chars", 0) + 2
+if a.get("edited", {}).get("chars") != want_chars:
+    print(f"FAIL: e2e-edit edited chars {a.get('edited', {}).get('chars')} != {want_chars}")
+    ok = False
+if not edit_copied or edit_copied[0].get("chars") != a.get("edited", {}).get("chars") or edit_copied[0].get("lines") != 2:
+    print("FAIL: e2e-edit did not copy the edited 2-line text")
+    ok = False
+
+cf_rows = load("e2e-copyfail")
+cf_edited = [r for r in cf_rows if r["event"] == "arabic" and r["step"] == "edited"]
+cf_notice = [r for r in cf_rows if r["event"] == "notice"]
+cf_copied = [r for r in cf_rows if r["event"] == "copied"]
+print(f"e2e-copyfail: edited={cf_edited} notice={cf_notice} copied={cf_copied}")
+if len(cf_notice) != 1 or cf_notice[0].get("footer") != "Couldn't copy":
+    print("FAIL: e2e-copyfail did not show Couldn't copy in the footer")
+    ok = False
+if not cf_edited or not cf_notice or cf_notice[0].get("chars") != cf_edited[0].get("chars"):
+    print("FAIL: e2e-copyfail did not keep edited text visible after copy failure")
+    ok = False
+if len(cf_copied) != 1 or not cf_edited or cf_copied[0].get("chars") != cf_edited[0].get("chars"):
+    print("FAIL: e2e-copyfail did not copy edited text on second Enter")
     ok = False
 
 if not ok:

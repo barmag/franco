@@ -24,6 +24,7 @@ if (!app.requestSingleInstanceLock()) {
   let lastHeight = 0;
   let enterActive = false;
   let copying = false;
+  let failNextCopy = process.env.FRANCO_TRACE_COPY_FAIL === "1";
 
   const traceWaiters: Array<(v: View) => void> = [];
   let lastView: View = { state: "empty" };
@@ -67,20 +68,120 @@ if (!app.requestSingleInstanceLock()) {
 
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-  const sendKey = (target: BrowserWindow, keyCode: string) => {
+  const sendKey = (
+    target: BrowserWindow,
+    keyCode: string,
+    modifiers?: Electron.InputEvent["modifiers"],
+  ) => {
     if (target.isDestroyed()) return;
-    target.webContents.sendInputEvent({ type: "keyDown", keyCode });
-    target.webContents.sendInputEvent({ type: "keyUp", keyCode });
+    target.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+    if (keyCode === "Return" && modifiers?.includes("shift")) {
+      target.webContents.sendInputEvent({ type: "char", keyCode: "\r", modifiers });
+    }
+    target.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
   };
+
+  const clickAt = (target: BrowserWindow, x: number, y: number, clickCount = 1) => {
+    if (target.isDestroyed()) return;
+    target.webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount });
+    target.webContents.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount });
+  };
+
+  const traceArabic = async (target: BrowserWindow, step: string) => {
+    if (target.isDestroyed()) return;
+    const info = (await target.webContents.executeJavaScript(
+      `(() => {
+        const el = document.getElementById("arabic");
+        const isField = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
+        const selected = isField
+          ? el.selectionEnd - el.selectionStart
+          : (window.getSelection()?.toString().length ?? 0);
+        const chars = ${JSON.stringify(step)} === "selected"
+          ? selected
+          : (isField ? el.value.length : (el.textContent?.length ?? 0));
+        return { chars, readOnly: isField ? el.readOnly : true };
+      })()`,
+    )) as { chars: number; readOnly: boolean };
+    trace("arabic", { step, chars: info.chars, readOnly: info.readOnly });
+  };
+
+  const getRect = async (target: BrowserWindow, id: string) =>
+    (await target.webContents.executeJavaScript(
+      `(() => {
+        const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
+        return { x: r.left, y: r.top, w: r.width, h: r.height };
+      })()`,
+    )) as { x: number; y: number; w: number; h: number };
 
   const runTraceActions = async (target: BrowserWindow) => {
     const traceEsc = process.env.FRANCO_TRACE_ESC === "1";
     const traceType = process.env.FRANCO_TRACE_TYPE;
     const traceSelect = process.env.FRANCO_TRACE_SELECT === "1";
-    if (!traceEsc && traceType === undefined && !traceSelect) return;
+    const traceEdit = process.env.FRANCO_TRACE_EDIT === "1";
+    const traceCopyFail = process.env.FRANCO_TRACE_COPY_FAIL === "1";
+    if (!traceEsc && traceType === undefined && !traceSelect && !traceEdit) return;
 
     await sleep(700);
     if (target.isDestroyed()) return;
+
+    if (traceEdit) {
+      const emptyRect = await getRect(target, "arabic");
+      clickAt(target, Math.round(emptyRect.x + emptyRect.w / 2), Math.round(emptyRect.y + emptyRect.h / 2));
+      await sleep(150);
+      await traceArabic(target, "empty");
+
+      if (traceType !== undefined) {
+        await target.webContents.executeJavaScript(
+          `(() => {
+            const el = document.getElementById("franco");
+            el.value = ${JSON.stringify(traceType)};
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          })()`,
+        );
+      }
+      await waitForResultView(true);
+      await sleep(150);
+      if (target.isDestroyed()) return;
+      await traceArabic(target, "ready");
+
+      const readyArabic = await getRect(target, "arabic");
+      clickAt(target, Math.round(readyArabic.x + readyArabic.w / 2), Math.round(readyArabic.y + 15));
+      await sleep(150);
+      const francoRect = await getRect(target, "franco");
+      clickAt(target, Math.round(francoRect.x + francoRect.w / 2), Math.round(francoRect.y + 15));
+      await sleep(150);
+
+      const wordX = Math.round(readyArabic.x + Math.max(10, readyArabic.w - 20));
+      const wordY = Math.round(readyArabic.y + 15);
+      clickAt(target, wordX, wordY, 1);
+      clickAt(target, wordX, wordY, 2);
+      await sleep(150);
+      if (target.isDestroyed()) return;
+      await traceArabic(target, "selected");
+
+      await target.webContents.insertText("ص");
+      sendKey(target, "Return", ["shift"]);
+      await sleep(150);
+      if (target.isDestroyed()) return;
+      await traceArabic(target, "edited");
+
+      sendKey(target, "Return");
+      if (traceCopyFail) {
+        await sleep(300);
+        if (target.isDestroyed()) return;
+        const noticeInfo = (await target.webContents.executeJavaScript(
+          `(() => {
+            const el = document.getElementById("arabic");
+            const isField = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
+            const footer = document.getElementById("footer")?.textContent ?? "";
+            return { footer, chars: isField ? el.value.length : (el.textContent?.length ?? 0) };
+          })()`,
+        )) as { footer: string; chars: number };
+        trace("notice", { message: noticeInfo.footer, footer: noticeInfo.footer, chars: noticeInfo.chars });
+        sendKey(target, "Return");
+      }
+      return;
+    }
 
     if (traceSelect) {
       if (traceType !== undefined) {
@@ -110,7 +211,10 @@ if (!app.requestSingleInstanceLock()) {
       await sleep(200);
       if (target.isDestroyed()) return;
       const nonEmpty = (await target.webContents.executeJavaScript(
-        `Boolean(window.getSelection() && window.getSelection().toString().length > 0)`,
+        `(() => {
+          const el = document.getElementById("arabic");
+          return el.selectionEnd > el.selectionStart;
+        })()`,
       )) as boolean;
       trace("select", { nonEmpty });
       sendKey(target, "Escape");
@@ -182,6 +286,11 @@ if (!app.requestSingleInstanceLock()) {
     convSession.setText(typeof value === "string" ? value : "");
   });
 
+  ipcMain.on("edit", (event, value: unknown) => {
+    if (!isFromWindow(event.sender) || copying || typeof value !== "string") return;
+    convSession.edit(value);
+  });
+
   ipcMain.on("convertNow", (event) => {
     if (!isFromWindow(event.sender) || copying) return;
     convSession.convertNow();
@@ -206,11 +315,17 @@ if (!app.requestSingleInstanceLock()) {
     }
     copying = true;
     try {
+      if (failNextCopy) {
+        failNextCopy = false;
+        throw new Error("simulated copy failure");
+      }
       await copyText(result);
     } catch {
       copying = false;
       enterActive = false;
-      sendView({ state: "error", message: "Couldn't copy" }, false);
+      if (win && !win.isDestroyed()) {
+        win.webContents.send("notice", "Couldn't copy");
+      }
       return;
     }
     trace("copied", {

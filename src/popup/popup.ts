@@ -13,11 +13,17 @@ const WAITING_FOOTER = "Copies when ready · Esc: stop waiting";
 
 const box = document.getElementById("box") as HTMLDivElement;
 const input = document.getElementById("franco") as HTMLTextAreaElement;
-const arabic = document.getElementById("arabic") as HTMLDivElement;
+const arabic = document.getElementById("arabic") as HTMLTextAreaElement;
 const footer = document.getElementById("footer") as HTMLDivElement;
 
 let debounceTimer: number | undefined;
-let selectingArabic = false;
+let lastFocused: HTMLTextAreaElement = input;
+
+const showFooter = (enterWaiting: boolean) => {
+  footer.textContent = enterWaiting ? WAITING_FOOTER : DEFAULT_FOOTER;
+  footer.classList.remove("error");
+  footer.classList.toggle("waiting", enterWaiting);
+};
 
 const clearDebounce = () => {
   if (debounceTimer !== undefined) {
@@ -40,6 +46,11 @@ input.addEventListener("input", () => {
   }, DEBOUNCE_MS);
 });
 
+arabic.addEventListener("input", () => {
+  window.franco.edit(arabic.value);
+  showFooter(false);
+});
+
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
@@ -55,44 +66,57 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-arabic.addEventListener("mousedown", () => {
-  selectingArabic = true;
-});
-
-input.addEventListener("focus", () => {
-  selectingArabic = false;
-});
-
-input.addEventListener("blur", () => {
+const keepFocus = () => {
   window.setTimeout(() => {
-    if (!selectingArabic) {
-      input.focus();
+    if (document.activeElement !== input && document.activeElement !== arabic) {
+      lastFocused.focus();
     }
   }, 0);
+};
+
+input.addEventListener("focus", () => {
+  lastFocused = input;
 });
+
+arabic.addEventListener("focus", () => {
+  lastFocused = arabic;
+});
+
+input.addEventListener("blur", keepFocus);
+arabic.addEventListener("blur", keepFocus);
 
 window.franco.onView((v: View, enterWaiting: boolean) => {
   arabic.classList.remove("stale", "error");
+  arabic.readOnly = v.state !== "ready";
+  let nextValue = "";
   switch (v.state) {
     case "empty":
-      arabic.textContent = "";
+      nextValue = "";
       break;
     case "pending":
-      arabic.textContent = v.arabic ?? "";
+      nextValue = v.arabic ?? "";
       if (v.arabic) {
         arabic.classList.add("stale");
       }
       break;
     case "ready":
-      arabic.textContent = v.arabic;
+      nextValue = v.arabic;
       break;
     case "error":
-      arabic.textContent = v.message;
+      nextValue = v.message;
       arabic.classList.add("error");
       break;
   }
-  footer.textContent = enterWaiting ? WAITING_FOOTER : DEFAULT_FOOTER;
-  footer.classList.toggle("waiting", enterWaiting);
+  if (arabic.value !== nextValue) {
+    arabic.value = nextValue;
+  }
+  showFooter(enterWaiting);
+});
+
+window.franco.onNotice((message: string) => {
+  footer.textContent = message;
+  footer.classList.remove("waiting");
+  footer.classList.add("error");
 });
 
 const ro = new ResizeObserver(() => {

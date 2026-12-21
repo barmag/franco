@@ -62,12 +62,22 @@ body {
   -webkit-app-region: no-drag;
   user-select: text;
   cursor: text;
+  field-sizing: content;
+  width: 100%;
+  height: auto;
   flex: 0 0 auto;
   max-height: 220px;
   overflow-y: auto;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-size: 20px;
   line-height: 1.55;
   min-height: 1.55em;
+  padding: 0;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -91,4 +101,8 @@ body {
 #footer.waiting {
   color: #79b8ff;
   font-weight: 500;
+}
+
+#footer.error {
+  color: #f29d8f;
 }
