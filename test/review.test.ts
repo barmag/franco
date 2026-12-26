@@ -33,12 +33,25 @@ test("edited messages are newest first", () => {
   const older = { ...same("older", "بايز"), copied: "بايظ" };
   const newer = { ...same("newer", "بايز"), copied: "بايظ", time: "2026-12-27T09:00:00.000Z" };
   const out = report(lines(older, newer));
-  expect(out.indexOf("newer")).toBeGreaterThan(-1);
-  expect(out.indexOf("newer")).toBeLessThan(out.indexOf("older"));
+  const listed = out.slice(out.indexOf("Edited messages"));
+  expect(listed.indexOf("newer")).toBeGreaterThan(-1);
+  expect(listed.indexOf("newer")).toBeLessThan(listed.indexOf("older"));
 });
 
 test("unreadable lines are skipped and counted", () => {
   const out = report(lines(same("ezayak", "ازيك")) + '{"time":\n{}\n');
   expect(out).toContain("1 of 1 (100%)");
   expect(out).toContain("Skipped 2 unreadable lines.");
+});
+
+test("a changed word shows the Franco it came from, with every spelling", () => {
+  const a = { ...same("el mobile bayez", "ال mobile بايز"), copied: "ال mobile بايظ" };
+  const b = { ...same("da bayz", "ده بايز"), copied: "ده بايظ" };
+  expect(report(lines(a))).toMatch(/^ {2}bayez +بايز → بايظ {2}1$/m);
+  expect(report(lines(a, b))).toMatch(/^ {2}bayez, bayz +بايز → بايظ {2}2$/m);
+});
+
+test("a removed word shows its Franco too", () => {
+  const r = { ...same("ana msh ray7", "أنا مش رايح"), copied: "أنا رايح" };
+  expect(report(lines(r))).toMatch(/^ {2}msh +مش → \(nothing\) {2}1$/m);
 });

@@ -101,15 +101,23 @@ function pairWords(old: Token[], added: Token[]): [Token[], Token[]][] {
   return pairs;
 }
 
+// beforeAt and afterAt are where each side starts in its text, or -1 when it is empty.
+export type WordChange = { before: string; after: string; beforeAt: number; afterAt: number };
+
 // The words that differ, for the review command. An empty side means a word was only added or removed.
-export function wordChanges(before: string, after: string): { before: string; after: string }[] {
+export function wordChanges(before: string, after: string): WordChange[] {
   const B = tokenize(before);
   const A = tokenize(after);
   const slice = (text: string, tokens: Token[]) =>
     tokens.length > 0 ? text.slice(tokens[0].start, tokens.at(-1)!.end) : "";
   return changesBetween(B, A)
     .flatMap(({ b0, b1, a0, a1 }) => pairWords(B.slice(b0, b1), A.slice(a0, a1)))
-    .map(([old, added]) => ({ before: slice(before, old), after: slice(after, added) }))
+    .map(([old, added]) => ({
+      before: slice(before, old),
+      after: slice(after, added),
+      beforeAt: old[0]?.start ?? -1,
+      afterAt: added[0]?.start ?? -1,
+    }))
     .filter((c) => c.before !== c.after);
 }
 

@@ -58,7 +58,7 @@ One JSON object per line in `$XDG_DATA_HOME/franco/log.jsonl`, normally `~/.loca
 `bun run review` reads the log and prints:
 
 1. **Copied unedited**, as a count and a share, for each `model` and `prompt` pair. A message counts only if `edits` is empty and `shown` equals `copied`.
-2. **Most changed words**, such as `بايز → بايظ  3`. They come from each `before` → `after` and from `shown` → `copied`. The same change counts once per message.
+2. **Most changed words**, with the Franco they came from, such as `bayez   بايز → بايظ  3`. They come from each `before` → `after` and from `shown` → `copied`. The same change counts once per message. Neighbouring words are paired by their letters. The Franco is matched to the corrected Arabic by sound and order, or to the first answer for a word you removed. A `?` marks a match that doesn't sound alike, and `-` means none was found.
 3. **Edited messages**, newest first, with the Franco and each before and after.
 
 It skips unreadable lines and says how many. With no log, it says there is nothing to review yet.
@@ -74,6 +74,7 @@ The numbers are a guide: an edit may be rewording, and an unedited message may s
 | `src/log.ts` (new) | Build the path, append a record, and catch any write failure |
 | `src/main.ts` | Append the record after `copyText` succeeds, before the app closes |
 | `src/merge.ts` | Export the existing word comparison for the review command |
+| `src/match.ts` (new) | Match Franco words to Arabic words by sound and order |
 | `src/review.ts` (new), `package.json` | The review command and its `review` script |
 | `linux/window-check.sh` | See below |
 | `linux/setup.sh` | Mention the kept log on removal |

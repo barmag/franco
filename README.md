@@ -87,7 +87,7 @@ Each message you copy with `Enter` is saved to `~/.local/share/franco/log.jsonl`
 bun run review
 ```
 
-This shows how often you copied without editing, the words you changed most, and the messages you edited. An edit may be rewording rather than a correction, and an unedited message may still contain a mistake, so treat the numbers as a guide.
+This shows how often you copied without editing, the words you changed most with the Franco they came from, and the messages you edited. A `?` marks a Franco word it isn't sure about. An edit may be rewording rather than a correction, and an unedited message may still contain a mistake, so treat the numbers as a guide.
 
 Messages you close with `Esc` aren't saved, and neither is text copied with `Ctrl+C`. The log is kept until you delete it:
 
@@ -102,7 +102,7 @@ rm ~/.local/share/franco/log.jsonl
 | `AGENTS.md` | Instructions for AI coding agents |
 | `CLAUDE.md` | Points Claude Code to `AGENTS.md` |
 | `LICENSE` | MITNC-1.0 license text |
-| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`, `merge.ts`), message log (`log.ts`, `review.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `keyboard.ts`, `trace.ts`, `popup/`) |
+| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`, `merge.ts`), message log (`log.ts`, `review.ts`, `match.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `keyboard.ts`, `trace.ts`, `popup/`) |
 | `test/` | Unit tests for the converter, popup session, edit merging, message log, review command, and keyboard helper |
 | `linux/` | Model service template, `.desktop` hotkey entry, `setup.sh`, and hidden KDE `window-check.sh` |
 | `eval/set.json`, `eval/set2.json`, `eval/set3.json` | Test sentences with accepted answers, separated by `\|` (`set3.json` covers longer and multi-line messages) |
