@@ -69,3 +69,11 @@ test("wordChanges lists replaced, added and removed words", () => {
   expect(wordChanges("أنا مش رايح", "أنا رايح")).toEqual([{ before: "مش", after: "" }]);
   expect(wordChanges("ازيك", "ازيك")).toEqual([]);
 });
+
+test("wordChanges pairs up neighbouring words when the counts match", () => {
+  expect(wordChanges("انا بايز اوي", "انا بايظ قوي")).toEqual([
+    { before: "بايز", after: "بايظ" },
+    { before: "اوي", after: "قوي" },
+  ]);
+  expect(wordChanges("شوف القيد ده", "شوف الصيد الحلو ده")).toEqual([{ before: "القيد", after: "الصيد الحلو" }]);
+});
