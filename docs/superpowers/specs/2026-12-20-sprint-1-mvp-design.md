@@ -43,7 +43,7 @@ The Arabic appears when you pause typing. Enter copies it and closes the box. Yo
 
 - It copies something wrong without you noticing: an old result, a cut-off message or an error text.
 - You lose what you typed.
-- Your messages leave this machine or are saved to a file.
+- Your messages leave this machine or are saved to a file. (Copied messages are now saved to a local file: see `2026-12-26-message-log-design.md`. They still never leave this machine.)
 - It is slow enough that you stop reaching for it.
 
 ## Approaches considered
@@ -169,7 +169,7 @@ An error is never copied. If Enter was pressed while the model was loading, it k
 - **The model server needs a key.** Without one, any website open in your browser could send it requests and read the answers. A test on this machine showed that it allows requests from any website by default. The setup script creates a random key in a file only you can read. The service and the app both read it from there, so it never appears in the process list. With the key set, requests without it were refused, and only the `/health` status stays open.
 - **Spell checking is turned off.** In the trial, Electron downloaded an English dictionary from the internet by itself. It would also underline every Franco word. Turning it off in the window's settings isn't enough: the dictionary still downloaded in 4 of 4 fresh runs. Emptying the list of spell-check languages at startup stops it.
 - The page can't use Node or load anything from outside the app. This is enforced in two places: a content security policy in the page, and the main process blocking any request that isn't for the app's own files. That block doesn't see Electron's own downloads, such as the dictionary. So Electron's internet name lookups are turned off too, which catches anything else that might connect by name. The model server isn't affected, because the main process calls it by its number, `127.0.0.1`. With both fixes, 3 of 3 fresh runs made no outside connection.
-- Nothing is saved on purpose. Electron keeps a profile folder, and we check that no message text ends up there. The server log is checked too.
+- Nothing is saved on purpose. Electron keeps a profile folder, and we check that no message text ends up there. The server log is checked too. (Copied messages are now saved to a local file: see `2026-12-26-message-log-design.md`. They still never leave this machine.)
 - KDE's clipboard history may keep what you copy, as with any copied text.
 
 ## Testing

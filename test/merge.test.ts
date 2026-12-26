@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { containsWords, mergeEdit } from "../src/merge";
+import { containsWords, mergeEdit, wordChanges } from "../src/merge";
 
 const cases: [name: string, before: string, after: string, next: string, want: string][] = [
   ["fixed word, text added after", "القيد في الماية", "الصيد في الماية", "القيد في الماية يا عم", "الصيد في الماية يا عم"],
@@ -62,3 +62,10 @@ const contained: [name: string, text: string, part: string, want: boolean][] = [
 for (const [name, text, part, want] of contained) {
   test(`containsWords: ${name}`, () => expect(containsWords(text, part)).toBe(want));
 }
+
+test("wordChanges lists replaced, added and removed words", () => {
+  expect(wordChanges("ال mobile بايز", "ال mobile بايظ")).toEqual([{ before: "بايز", after: "بايظ" }]);
+  expect(wordChanges("أنا رايح", "أنا مش رايح")).toEqual([{ before: "", after: "مش" }]);
+  expect(wordChanges("أنا مش رايح", "أنا رايح")).toEqual([{ before: "مش", after: "" }]);
+  expect(wordChanges("ازيك", "ازيك")).toEqual([]);
+});

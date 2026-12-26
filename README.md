@@ -73,10 +73,26 @@ linux/setup.sh
 - **Select + `Ctrl+C`:** copy part of the Arabic without closing
 - **`Esc`:** stop waiting if Enter is waiting, otherwise close without changing the clipboard
 
-To remove the service and hotkey (keeping `~/.config/franco/server.key`):
+To remove the service and hotkey (keeping `~/.config/franco/server.key` and the message log):
 
 ```bash
 linux/setup.sh remove
+```
+
+## Message log
+
+Each message you copy with `Enter` is saved to `~/.local/share/franco/log.jsonl` (or under `$XDG_DATA_HOME`, if set), so you can see where the model goes wrong. A record holds the Franco, the model's answer, your edits and the text you copied. The file never leaves your machine, only your user account can read it, and nothing in it is added to the prompt or tests automatically.
+
+```bash
+bun run review
+```
+
+This shows how often you copied without editing, the words you changed most, and the messages you edited. An edit may be rewording rather than a correction, and an unedited message may still contain a mistake, so treat the numbers as a guide.
+
+Messages you close with `Esc` aren't saved, and neither is text copied with `Ctrl+C`. The log is kept until you delete it:
+
+```bash
+rm ~/.local/share/franco/log.jsonl
 ```
 
 ## Layout
@@ -86,8 +102,8 @@ linux/setup.sh remove
 | `AGENTS.md` | Instructions for AI coding agents |
 | `CLAUDE.md` | Points Claude Code to `AGENTS.md` |
 | `LICENSE` | MITNC-1.0 license text |
-| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`, `merge.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `keyboard.ts`, `trace.ts`, `popup/`) |
-| `test/` | Unit tests for the converter, popup session, edit merging, and keyboard helper |
+| `src/` | Shared converter (`convert.ts`, `llm.ts`, `errors.ts`), popup logic (`session.ts`, `merge.ts`), message log (`log.ts`, `review.ts`), and Electron popup (`main.ts`, `preload.ts`, `copy.ts`, `keyboard.ts`, `trace.ts`, `popup/`) |
+| `test/` | Unit tests for the converter, popup session, edit merging, message log, review command, and keyboard helper |
 | `linux/` | Model service template, `.desktop` hotkey entry, `setup.sh`, and hidden KDE `window-check.sh` |
 | `eval/set.json`, `eval/set2.json`, `eval/set3.json` | Test sentences with accepted answers, separated by `\|` (`set3.json` covers longer and multi-line messages) |
 | `eval/shots.json` | 17 extra examples for the prompt (3 more are in `src/llm.ts`) |
