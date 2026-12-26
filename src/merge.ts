@@ -68,10 +68,13 @@ export function wordChanges(before: string, after: string): { before: string; af
   const A = tokenize(after);
   const slice = (text: string, tokens: Token[]) =>
     tokens.length > 0 ? text.slice(tokens[0].start, tokens.at(-1)!.end) : "";
-  return changesBetween(B, A).map(({ b0, b1, a0, a1 }) => ({
-    before: slice(before, B.slice(b0, b1)),
-    after: slice(after, A.slice(a0, a1)),
-  }));
+  return changesBetween(B, A).flatMap(({ b0, b1, a0, a1 }) => {
+    const old = B.slice(b0, b1);
+    const added = A.slice(a0, a1);
+    // Same number of words: count each one by itself, so a repeated mistake adds up.
+    if (old.length === added.length) return old.map((t, i) => ({ before: t.text, after: added[i].text }));
+    return [{ before: slice(before, old), after: slice(after, added) }];
+  });
 }
 
 // Where `words` sit in N with the most matching text around them, compared with before[..b0) and before[b1..).

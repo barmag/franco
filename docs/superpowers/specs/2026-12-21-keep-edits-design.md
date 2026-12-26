@@ -32,7 +32,7 @@ You fix a word in the Arabic, then add to the Franco, and the fix is gone. You h
 | Change part of the Franco you had already converted | Fixed words usually stay, because the model still sees your corrected version. Words you added or removed don't |
 | Change the Franco back to what it was | Your edited Arabic, exactly, with no wait |
 | Clear the Franco, or delete all the Arabic and then change the Franco | A fresh start, with all edits forgotten |
-| Close the box | Edits are forgotten. Nothing is saved |
+| Close the box | Edits are forgotten. Nothing is saved (since then, `Enter` saves the message and its edits to a local log: see `2026-12-26-message-log-design.md`) |
 
 If it isn't clear where an edit belongs, the new conversion wins for that part. Dropping an edit is better than putting it in the wrong place: a misplaced مش reverses the meaning.
 
