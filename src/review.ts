@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { logPath, type LogRecord } from "./log";
+import { francoFor, matchWords } from "./match";
 import { wordChanges } from "./merge";
 import type { Edit } from "./session";
 
@@ -23,6 +24,19 @@ function parseLine(line: string): LogRecord | undefined {
 // Every turn you corrected, including the last one.
 function turns(r: LogRecord): Edit[] {
   return r.shown === r.copied ? r.edits : [...r.edits, { franco: r.franco, before: r.shown, after: r.copied }];
+}
+
+// Each change in a turn, with the Franco it came from. The corrected Arabic is closest to what was typed,
+// so the first answer is only used for words you removed.
+function changesIn(t: Edit): { change: string; franco: string }[] {
+  const inAfter = matchWords(t.franco, t.after);
+  const inBefore = matchWords(t.franco, t.before);
+  return wordChanges(t.before, t.after).map((c) => ({
+    change: `${side(c.before)} → ${side(c.after)}`,
+    franco: c.after
+      ? francoFor(inAfter, c.afterAt, c.afterAt + c.after.length)
+      : francoFor(inBefore, c.beforeAt, c.beforeAt + c.before.length),
+  }));
 }
 
 const oneLine = (s: string) => s.replaceAll("\n", " ⏎ ").trim();
@@ -53,16 +67,23 @@ export function report(log: string): string {
   }
 
   if (edited.length > 0) {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { messages: Set<LogRecord>; franco: Set<string> }>();
     for (const r of edited) {
-      const changes = turns(r).flatMap((t) => wordChanges(t.before, t.after));
-      for (const c of new Set(changes.map((c) => `${side(c.before)} → ${side(c.after)}`))) {
-        counts.set(c, (counts.get(c) ?? 0) + 1);
+      for (const { change, franco } of turns(r).flatMap(changesIn)) {
+        const seen = counts.get(change) ?? { messages: new Set(), franco: new Set() };
+        seen.messages.add(r);
+        if (franco) seen.franco.add(oneLine(franco));
+        counts.set(change, seen);
       }
     }
-    const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, TOP_CHANGES);
+    const top = [...counts]
+      .map(([change, seen]) => ({ change, count: seen.messages.size, franco: [...seen.franco].join(", ") || "-" }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, TOP_CHANGES);
     if (top.length > 0) {
-      sections.push(["Most changed words", ...top.map(([c, n]) => `  ${c}  ${n}`)].join("\n"));
+      const width = Math.max(...top.map((c) => c.franco.length));
+      const rows = top.map((c) => `  ${c.franco.padEnd(width)}   ${c.change}  ${c.count}`);
+      sections.push(["Most changed words", ...rows].join("\n"));
     }
 
     const messages = edited.toReversed().map((r) =>
