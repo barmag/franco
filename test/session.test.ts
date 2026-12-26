@@ -471,3 +471,82 @@ test("an edit that was skipped is used again once its Franco is back", async () 
   await h.flush();
   expect(await h.session.take()).toBe("الصيد حلو ده");
 });
+
+async function convertTo(h: ReturnType<typeof makeHarness>, franco: string, raw: string) {
+  h.session.setText(franco);
+  h.session.convertNow();
+  h.calls.at(-1)!.resolve(raw);
+  await h.flush();
+}
+
+test("record: nothing before a result, then an unedited message", async () => {
+  const h = makeHarness();
+  h.session.setText("ezayak");
+  expect(h.session.message()).toBeNull();
+  await convertTo(h, "ezayak ya 3am", "ازيك يا عم");
+  expect(h.session.message()).toEqual({
+    franco: "ezayak ya 3am", edits: [], raw: "ازيك يا عم", shown: "ازيك يا عم", copied: "ازيك يا عم",
+  });
+});
+
+test("record: a last-turn edit shows only in copied", async () => {
+  const h = makeHarness();
+  await convertTo(h, "el mobile bayez", "ال mobile بايز");
+  h.session.edit("ال mobile بايظ");
+  expect(h.session.message()).toEqual({
+    franco: "el mobile bayez", edits: [], raw: "ال mobile بايز", shown: "ال mobile بايز", copied: "ال mobile بايظ",
+  });
+});
+
+const FIX = { franco: "el mobile bayez", before: "ال mobile بايز", after: "ال mobile بايظ" };
+
+test("record: a carried-over fix keeps the earlier edit and the raw answer", async () => {
+  const h = makeHarness();
+  await convertTo(h, FIX.franco, FIX.before);
+  h.session.edit(FIX.after);
+  await convertTo(h, "el mobile bayez delwa2ty", "ال mobile بايز دلوقتي");
+  expect(h.session.message()).toEqual({
+    franco: "el mobile bayez delwa2ty",
+    edits: [FIX],
+    raw: "ال mobile بايز دلوقتي",
+    shown: "ال mobile بايظ دلوقتي",
+    copied: "ال mobile بايظ دلوقتي",
+  });
+});
+
+test("record: going back restores the raw answer", async () => {
+  const h = makeHarness();
+  await convertTo(h, FIX.franco, FIX.before);
+  h.session.edit(FIX.after);
+  await convertTo(h, "el mobile bayez delwa2ty", "ال mobile بايز دلوقتي");
+  h.session.setText(FIX.franco);
+  expect(h.session.message()).toEqual({
+    franco: FIX.franco, edits: [], raw: FIX.before, shown: FIX.before, copied: FIX.after,
+  });
+});
+
+test("record: an edit put back leaves no trace", async () => {
+  const h = makeHarness();
+  await convertTo(h, FIX.franco, FIX.before);
+  h.session.edit(FIX.after);
+  h.session.edit(FIX.before);
+  await convertTo(h, "el mobile bayez delwa2ty", "ال mobile بايز دلوقتي");
+  expect(h.session.message()?.edits).toEqual([]);
+});
+
+test("record: clearing the box or emptying the Arabic drops earlier edits", async () => {
+  const h = makeHarness();
+  await convertTo(h, FIX.franco, FIX.before);
+  h.session.edit(FIX.after);
+  h.session.setText("");
+  expect(h.session.message()).toBeNull();
+  await convertTo(h, FIX.franco, FIX.before);
+  expect(h.session.message()?.edits).toEqual([]);
+
+  h.session.edit(FIX.after);
+  await convertTo(h, "el mobile bayez delwa2ty", "ال mobile بايز دلوقتي");
+  h.session.edit("");
+  expect(h.session.message()).toBeNull();
+  await convertTo(h, "ezayak", "ازيك");
+  expect(h.session.message()?.edits).toEqual([]);
+});

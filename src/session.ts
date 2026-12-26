@@ -1,7 +1,10 @@
 import { ConvertError } from "./errors";
 import { containsWords, mergeEdit } from "./merge";
 
-type Edit = { franco: string; before: string; after: string };
+export type Edit = { franco: string; before: string; after: string };
+
+// What the message log keeps about one message.
+export type MessageRecord = { franco: string; edits: Edit[]; raw: string; shown: string; copied: string };
 
 export type View =
   | { state: "empty" }
@@ -47,7 +50,8 @@ export class Session {
   private lastArabic: string | undefined;
   private readyText: string | undefined;
   private readyBefore: string | undefined;
-  private edits: Edit[] = [];
+  private readyRaw: string | undefined;
+  private edits: (Edit & { raw: string })[] = [];
 
   private inFlight: AbortController | undefined;
   private inFlightText: string | undefined;
@@ -73,6 +77,7 @@ export class Session {
     } else if (
       this.readyText !== undefined &&
       this.readyBefore !== undefined &&
+      this.readyRaw !== undefined &&
       this.lastArabic !== undefined
     ) {
       if (!this.lastArabic.trim()) {
@@ -83,6 +88,7 @@ export class Session {
           franco: this.readyText,
           before: this.readyBefore,
           after: this.lastArabic,
+          raw: this.readyRaw,
         });
       }
     }
@@ -94,6 +100,7 @@ export class Session {
     this.clearRetry();
     this.readyText = undefined;
     this.readyBefore = undefined;
+    this.readyRaw = undefined;
     this.enterWaiting = false;
     this.resolveWaiter(null);
 
@@ -104,6 +111,7 @@ export class Session {
       const undone = this.edits.pop()!;
       this.readyText = text;
       this.readyBefore = undone.before;
+      this.readyRaw = undone.raw;
       this.lastArabic = undone.after;
       this.view = { state: "ready", arabic: undone.after };
     } else {
@@ -127,6 +135,24 @@ export class Session {
     if (this.closed || this.readyText !== this.text || this.lastArabic === undefined) return;
     this.lastArabic = arabic;
     this.view = { state: "ready", arabic };
+  }
+
+  message(): MessageRecord | null {
+    if (
+      this.readyText !== this.text ||
+      this.readyRaw === undefined ||
+      this.readyBefore === undefined ||
+      !this.lastArabic?.trim()
+    ) {
+      return null;
+    }
+    return {
+      franco: this.text,
+      edits: this.edits.map(({ franco, before, after }) => ({ franco, before, after })),
+      raw: this.readyRaw,
+      shown: this.readyBefore,
+      copied: this.lastArabic,
+    };
   }
 
   take(): Promise<string | null> {
@@ -189,6 +215,7 @@ export class Session {
         this.inFlightText = undefined;
         this.readyText = target;
         this.readyBefore = arabic;
+        this.readyRaw = raw;
         this.lastArabic = arabic;
         this.view = { state: "ready", arabic };
         this.enterWaiting = false;
