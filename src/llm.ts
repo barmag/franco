@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ConvertError } from "./errors";
 
 export const SYSTEM_PROMPT = `You convert Egyptian Arabizi (Franco) into Arabic script, as an Egyptian would type it in a chat.
@@ -15,6 +16,12 @@ export const EXAMPLES: [string, string][] = [
   ["ab3atlak el file 3ala Slack kaman shwaya", "ابعتلك ال file على Slack كمان شوية"],
   ["See you there, matet2a5arsh", "See you there, ماتتأخرش"],
 ];
+
+// Marks which prompt a logged answer came from.
+export const PROMPT_HASH = createHash("sha256")
+  .update(JSON.stringify([SYSTEM_PROMPT, EXAMPLES]))
+  .digest("hex")
+  .slice(0, 8);
 
 export const MAX_INPUT_CHARS = 5000;
 
@@ -34,6 +41,7 @@ export interface LlmOptions {
   templateKwargs?: Record<string, unknown>;
   signal?: AbortSignal;
   timeoutMs?: number;
+  onModel?: (name: string) => void;
 }
 
 export function maxTokensFor(text: string): number {
@@ -138,6 +146,9 @@ export async function llmConvert(text: string, opts: LlmOptions = {}): Promise<s
   const content = String(choice?.message?.content ?? "").trim();
   if (!content) {
     throw new ConvertError("failed", "Empty reply from model");
+  }
+  if (typeof data.model === "string" && data.model) {
+    opts.onModel?.(basename(data.model));
   }
   return content;
 }
