@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConvertError, type ErrorKind } from "../src/errors";
-import { buildMessages, EXAMPLES, llmConvert, maxTokensFor, readKey, SYSTEM_PROMPT } from "../src/llm";
+import { buildMessages, EXAMPLES, llmConvert, maxTokensFor, PROMPT_HASH, readKey, SYSTEM_PROMPT } from "../src/llm";
 
 function withServer(
   handler: (req: Request, server: ReturnType<typeof Bun.serve>) => Response | Promise<Response>,
@@ -217,4 +217,30 @@ test("readKey trims the trailing newline", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("reports the model's file name without its folder", async () => {
+  const names: string[] = [];
+  await withServer(
+    () => Response.json({ model: "/home/someone/models/m.gguf", choices: [{ message: { content: "ازيك" }, finish_reason: "stop" }] }),
+    async (url) => {
+      expect(await llmConvert("ezayak", { url, onModel: (n) => names.push(n) })).toBe("ازيك");
+    },
+  );
+  expect(names).toEqual(["m.gguf"]);
+});
+
+test("a reply without a model name still converts", async () => {
+  const names: string[] = [];
+  await withServer(
+    () => chatResponse("ازيك"),
+    async (url) => {
+      expect(await llmConvert("ezayak", { url, onModel: (n) => names.push(n) })).toBe("ازيك");
+    },
+  );
+  expect(names).toEqual([]);
+});
+
+test("PROMPT_HASH is 8 hex digits", () => {
+  expect(PROMPT_HASH).toMatch(/^[0-9a-f]{8}$/);
 });
