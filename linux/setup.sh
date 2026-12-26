@@ -22,6 +22,13 @@ if [ "${1:-install}" = "remove" ]; then
   systemctl --user daemon-reload
   kbuildsycoca6 >/dev/null 2>&1 || true
   echo "Removed $SERVICE_NAME and $DESKTOP_FILE (kept $KEY_FILE)."
+  case "${XDG_DATA_HOME:-}" in
+    /*) LOG_FILE="$XDG_DATA_HOME/$APP_NAME/log.jsonl" ;;
+    *) LOG_FILE="$HOME/.local/share/$APP_NAME/log.jsonl" ;;
+  esac
+  if [ -e "$LOG_FILE" ]; then
+    echo "Kept your message log at $LOG_FILE."
+  fi
   exit 0
 fi
 

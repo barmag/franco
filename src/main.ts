@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 import { convert } from "./convert";
 import { copyText } from "./copy";
 import { setKeyboardVisible } from "./keyboard";
+import { PROMPT_HASH } from "./llm";
+import { appendRecord } from "./log";
 import { Session, type View } from "./session";
 import { trace } from "./trace";
 
@@ -49,8 +51,13 @@ if (!app.requestSingleInstanceLock()) {
     }
   };
 
+  let model = "unknown";
+  const onModel = (name: string) => {
+    model = name;
+  };
+
   const convSession = new Session(
-    (text, signal, example) => convert(text, { signal, example }),
+    (text, signal, example) => convert(text, { signal, example, onModel }),
     sendView,
   );
 
@@ -357,6 +364,10 @@ if (!app.requestSingleInstanceLock()) {
         win.webContents.send("notice", "Couldn't copy");
       }
       return;
+    }
+    const message = convSession.message();
+    if (message) {
+      appendRecord({ time: new Date().toISOString(), model, prompt: PROMPT_HASH, ...message });
     }
     trace("copied", {
       chars: result.length,

@@ -214,7 +214,7 @@ if [ "$MODE" = "e2e" ]; then
 
   failed=0
   python3 - "$TMP" <<'PY' || failed=1
-import itertools, json, os, sys
+import itertools, json, os, re, sys
 tmp = sys.argv[1]
 def load(name):
     rows = []
@@ -312,11 +312,44 @@ if not k_step or not k_copied or k_copied[0].get("chars") != k_step[0].get("char
     print("FAIL: e2e-keep did not copy the merged text")
     ok = False
 
+def load_log(name):
+    path = os.path.join(tmp, f"scan-{name}", "data", "franco", "log.jsonl")
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+log_checks = {
+    "e2e-1line": [("shown == copied", lambda r: r["shown"] == r["copied"]), ("no edits", lambda r: r["edits"] == [])],
+    "e2e-3line": [("3 Franco lines", lambda r: len(r["franco"].split("\n")) == 3)],
+    "e2e-edit": [("shown != copied", lambda r: r["shown"] != r["copied"])],
+    "e2e-copyfail": [("shown != copied", lambda r: r["shown"] != r["copied"])],
+    "e2e-keep": [("1 earlier edit", lambda r: len(r["edits"]) == 1)],
+}
+common = [
+    ("model is a .gguf file name", lambda r: r["model"].endswith(".gguf") and "/" not in r["model"]),
+    ("prompt is 8 hex digits", lambda r: re.fullmatch(r"[0-9a-f]{8}", r["prompt"]) is not None),
+]
+for name, checks in log_checks.items():
+    records = load_log(name)
+    print(f"{name}: log records={len(records)}")
+    if len(records) != 1:
+        print(f"FAIL: {name} logged {len(records)} records, not 1")
+        ok = False
+        continue
+    for what, check in checks + common:
+        if not check(records[0]):
+            print(f"FAIL: {name} log record: {what}")
+            ok = False
+if os.path.exists(os.path.join(tmp, "scan-e2e-select", "data", "franco", "log.jsonl")):
+    print("FAIL: e2e-select logged a message that was not copied")
+    ok = False
+
 if not ok:
     sys.exit(1)
 PY
 
-  marker_hits=$(grep -rlaP 'z\x00?e\x00?b\x00?r\x00?a\x00?7' "$TMP"/scan-* 2>/dev/null | wc -l || true)
+  marker_hits=$(grep -rlaP 'z\x00?e\x00?b\x00?r\x00?a\x00?7' "$TMP"/scan-* 2>/dev/null | grep -v '/data/franco/log\.jsonl$' | wc -l || true)
   echo "files containing marker: $marker_hits"
   if [ "$marker_hits" -ne 0 ]; then
     echo "FAIL: marker found in $marker_hits file(s)"
