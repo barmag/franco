@@ -8,6 +8,7 @@
     "test": "bun test",
     "check": "tsc --noEmit",
     "build": "bun build src/main.ts --target=node --format=cjs --external electron --outfile dist/main.cjs && bun build src/preload.ts --target=node --format=cjs --external electron --outfile dist/preload.cjs && bun build src/popup/popup.ts --target=browser --outdir dist/popup && cp src/popup/index.html src/popup/popup.css dist/popup/",
+    "review": "bun src/review.ts",
     "start": "bun run build && electron ."
   },
   "devDependencies": {

@@ -62,6 +62,18 @@ function changesBetween(B: Token[], A: Token[]): Change[] {
   return changes;
 }
 
+// The words that differ, for the review command. An empty side means words were only added or removed.
+export function wordChanges(before: string, after: string): { before: string; after: string }[] {
+  const B = tokenize(before);
+  const A = tokenize(after);
+  const slice = (text: string, tokens: Token[]) =>
+    tokens.length > 0 ? text.slice(tokens[0].start, tokens.at(-1)!.end) : "";
+  return changesBetween(B, A).map(({ b0, b1, a0, a1 }) => ({
+    before: slice(before, B.slice(b0, b1)),
+    after: slice(after, A.slice(a0, a1)),
+  }));
+}
+
 // Where `words` sit in N with the most matching text around them, compared with before[..b0) and before[b1..).
 function findBest(N: Token[], words: Token[], B: Token[], b0: number, b1: number, needBoth: boolean) {
   let best = { at: -1, score: -1, tie: false };

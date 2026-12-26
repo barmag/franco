@@ -17,6 +17,7 @@ Instructions for AI agents working in this repo. Read `README.md` first for the 
 - **Shared `convert()` (`src/convert.ts`):** the eval runner and popup call the same backend code, so test scores reflect the real tool.
 - **Popup box:** lets you check the Arabic before using it without depending on simulated copy/paste in other apps, and reuses the same page and converter later.
 - **Editable Arabic with KDE's on-screen keyboard:** the Arabic field is editable when ready, and KDE's on-screen keyboard (`plasma-keyboard` via KWin D-Bus) is how you type Arabic in it. Edits are kept across Franco changes by passing the latest edit as an extra example and merging remembered edits with `src/merge.ts`.
+- **Local message log:** each message copied with Enter is appended to `~/.local/share/franco/log.jsonl` (`src/log.ts`), and `bun run review` summarises it. It shows where the model goes wrong in real use. It stays on this machine, and a logging failure never affects copying.
 
 ## Not decided
 
@@ -52,6 +53,7 @@ Only the name is open ("franco" is provisional). Do not rename silently; keep it
 - Never copy test sentences into the prompt or examples. That makes the scores meaningless.
 - Read the wrong answers, not just the score. A fluent sentence with a different meaning is worse than a spelling slip.
 - Ignore differences of a point or two. Repeat runs vary that much.
+- The message log holds real messages. Don't commit anything from it, or move it into the prompt, examples or tests, without asking.
 - If the user shares real messages, keep some for testing only. Ask before committing any of them, and remove names and private details.
 
 Known misses with Gemma: `bayez` gives بايز (should be بايظ), and `enta sawa2` gives أنت سواقة (should be سايق or سواق).
