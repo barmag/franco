@@ -1,3 +1,5 @@
+import { editDistance } from "../eval/score";
+
 type Token = { text: string; key: string; start: number; end: number };
 
 const TOKEN = /[\p{L}\p{M}\p{N}_]+|\n|[^\s\p{L}\p{M}\p{N}_]/gu;
@@ -62,19 +64,53 @@ function changesBetween(B: Token[], A: Token[]): Change[] {
   return changes;
 }
 
-// The words that differ, for the review command. An empty side means words were only added or removed.
+const MAX_JOINED = 3;
+const JOIN_COST = 1.5; // Joining words has to save more letters than this.
+
+// Splits a change into the word pairs that need the fewest letter changes. Either side of a pair can be
+// empty, and one word can pair with a few when it was split or joined.
+function pairWords(old: Token[], added: Token[]): [Token[], Token[]][] {
+  const letters = (tokens: Token[]) => tokens.flatMap((t) => [...t.key]);
+  const shapes: [number, number][] = [[1, 1], [1, 0], [0, 1]];
+  for (let n = 2; n <= MAX_JOINED; n++) shapes.push([n, 1], [1, n]);
+
+  type Step = { cost: number; o: number; a: number };
+  const best: Step[][] = Array.from({ length: old.length + 1 }, () => []);
+  for (let i = old.length; i >= 0; i--) {
+    for (let j = added.length; j >= 0; j--) {
+      let step: Step = { cost: i === old.length && j === added.length ? 0 : Infinity, o: 0, a: 0 };
+      for (const [o, a] of shapes) {
+        if (i + o > old.length || j + a > added.length) continue;
+        const cost =
+          editDistance(letters(old.slice(i, i + o)), letters(added.slice(j, j + a))) +
+          JOIN_COST * Math.max(0, o - 1, a - 1) +
+          best[i + o][j + a].cost;
+        if (cost < step.cost) step = { cost, o, a };
+      }
+      best[i][j] = step;
+    }
+  }
+
+  const pairs: [Token[], Token[]][] = [];
+  for (let i = 0, j = 0; i < old.length || j < added.length; ) {
+    const { o, a } = best[i][j];
+    pairs.push([old.slice(i, i + o), added.slice(j, j + a)]);
+    i += o;
+    j += a;
+  }
+  return pairs;
+}
+
+// The words that differ, for the review command. An empty side means a word was only added or removed.
 export function wordChanges(before: string, after: string): { before: string; after: string }[] {
   const B = tokenize(before);
   const A = tokenize(after);
   const slice = (text: string, tokens: Token[]) =>
     tokens.length > 0 ? text.slice(tokens[0].start, tokens.at(-1)!.end) : "";
-  return changesBetween(B, A).flatMap(({ b0, b1, a0, a1 }) => {
-    const old = B.slice(b0, b1);
-    const added = A.slice(a0, a1);
-    // Same number of words: count each one by itself, so a repeated mistake adds up.
-    if (old.length === added.length) return old.map((t, i) => ({ before: t.text, after: added[i].text }));
-    return [{ before: slice(before, old), after: slice(after, added) }];
-  });
+  return changesBetween(B, A)
+    .flatMap(({ b0, b1, a0, a1 }) => pairWords(B.slice(b0, b1), A.slice(a0, a1)))
+    .map(([old, added]) => ({ before: slice(before, old), after: slice(after, added) }))
+    .filter((c) => c.before !== c.after);
 }
 
 // Where `words` sit in N with the most matching text around them, compared with before[..b0) and before[b1..).

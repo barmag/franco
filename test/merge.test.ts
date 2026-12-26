@@ -64,16 +64,35 @@ for (const [name, text, part, want] of contained) {
 }
 
 test("wordChanges lists replaced, added and removed words", () => {
-  expect(wordChanges("ال mobile بايز", "ال mobile بايظ")).toEqual([{ before: "بايز", after: "بايظ" }]);
-  expect(wordChanges("أنا رايح", "أنا مش رايح")).toEqual([{ before: "", after: "مش" }]);
-  expect(wordChanges("أنا مش رايح", "أنا رايح")).toEqual([{ before: "مش", after: "" }]);
+  expect(wordChanges("ال mobile بايز", "ال mobile بايظ")).toMatchObject([{ before: "بايز", after: "بايظ" }]);
+  expect(wordChanges("أنا رايح", "أنا مش رايح")).toMatchObject([{ before: "", after: "مش" }]);
+  expect(wordChanges("أنا مش رايح", "أنا رايح")).toMatchObject([{ before: "مش", after: "" }]);
   expect(wordChanges("ازيك", "ازيك")).toEqual([]);
 });
 
-test("wordChanges pairs up neighbouring words when the counts match", () => {
-  expect(wordChanges("انا بايز اوي", "انا بايظ قوي")).toEqual([
+test("wordChanges pairs neighbouring words by their letters, not their position", () => {
+  expect(wordChanges("انا بايز اوي", "انا بايظ قوي")).toMatchObject([
     { before: "بايز", after: "بايظ" },
     { before: "اوي", after: "قوي" },
   ]);
-  expect(wordChanges("شوف القيد ده", "شوف الصيد الحلو ده")).toEqual([{ before: "القيد", after: "الصيد الحلو" }]);
+  expect(wordChanges("هات لون الـ 50؟", "هات اللون بتاع الـطويله؟")).toMatchObject([
+    { before: "لون", after: "اللون" },
+    { before: "", after: "بتاع" },
+    { before: "الـ 50", after: "الـطويله" },
+  ]);
+  expect(wordChanges("شفت نادر سعيد هناك", "شفت ناجي سعد هناك")).toMatchObject([
+    { before: "نادر", after: "ناجي" },
+    { before: "سعيد", after: "سعد" },
+  ]);
+});
+
+test("wordChanges keeps an added word apart from the word fixed beside it", () => {
+  const fix = { before: "القيد", after: "الصيد" };
+  expect(wordChanges("شوف القيد ده", "شوف الصيد الحلو ده")).toMatchObject([fix, { before: "", after: "الحلو" }]);
+  expect(wordChanges("شوف القيد ده", "شوف يا الصيد ده")).toMatchObject([{ before: "", after: "يا" }, fix]);
+});
+
+test("wordChanges sees a word that was split or joined", () => {
+  expect(wordChanges("انا مبحبش ده", "انا مب حبش ده")).toMatchObject([{ before: "مبحبش", after: "مب حبش" }]);
+  expect(wordChanges("انا مب حبش ده", "انا مبحبش ده")).toMatchObject([{ before: "مب حبش", after: "مبحبش" }]);
 });
