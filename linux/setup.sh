@@ -6,7 +6,8 @@ SERVICE_NAME="${APP_NAME}-model"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 LLAMA_SERVER="${LLAMA_SERVER:-$HOME/code/llama.cpp-qwen4/build-vulkan/bin/llama-server}"
-MODEL="${MODEL:-$HOME/models/gemma-4-26b-a4b-it-qat/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf}"
+MODEL="${MODEL:-$HOME/models/gemma-4-e4b-it-qat/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf}"
+LORA="${LORA-$HOME/models/gemma-4-e4b-it-qat/franco-e4b-3k-lora-f16.gguf}"
 ELECTRON="$REPO/node_modules/electron/dist/electron"
 
 KEY_DIR="$HOME/.config/$APP_NAME"
@@ -38,6 +39,14 @@ for req in "$LLAMA_SERVER" "$MODEL" "$ELECTRON" "$REPO/dist/main.cjs"; do
     exit 1
   fi
 done
+LORA_ARGS=""
+if [ -n "$LORA" ]; then
+  if [ ! -e "$LORA" ]; then
+    echo "Missing required path: $LORA" >&2
+    exit 1
+  fi
+  LORA_ARGS=" --lora $LORA"
+fi
 
 mkdir -p "$KEY_DIR" "$SERVICE_DIR" "$DESKTOP_DIR"
 chmod 700 "$KEY_DIR"
@@ -53,14 +62,15 @@ fi
 
 render() {
   local src="$1" dst="$2"
-  python3 - "$src" "$dst" "$LLAMA_SERVER" "$MODEL" "$ELECTRON" "$REPO" <<'PY'
+  python3 - "$src" "$dst" "$LLAMA_SERVER" "$MODEL" "$LORA_ARGS" "$ELECTRON" "$REPO" <<'PY'
 import sys
-src, dst, llama, model, electron, repo = sys.argv[1:]
+src, dst, llama, model, lora_args, electron, repo = sys.argv[1:]
 with open(src, "r", encoding="utf-8") as f:
     text = f.read()
 for k, v in [
     ("@LLAMA_SERVER@", llama),
     ("@MODEL@", model),
+    ("@LORA_ARGS@", lora_args),
     ("@ELECTRON@", electron),
     ("@REPO@", repo),
 ]:

@@ -20,9 +20,20 @@ Existing tools fell short. [Laren](https://github.com/mmaher88/laren), the close
 
 ## Model
 
-Gemma 4 26B-A4B (`gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf`, 14 GB), served by llama.cpp on Vulkan.
+Default: **Gemma 4 E4B** (`gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf`) with our distilled 3K LoRA adapter ([`franco-gemma-4-E4B-it-lora`](https://huggingface.co/yassermakram/franco-gemma-4-E4B-it-lora), `franco-e4b-3k-lora-f16.gguf`), using **4.7 GiB** GTT on Vulkan via llama.cpp (down from ~14–16 GB for Gemma 4 26B-A4B). A smaller distilled LoRA for Gemma 4 E2B (~3.0 GiB GTT) is also published at [`franco-gemma-4-E2B-it-lora`](https://huggingface.co/yassermakram/franco-gemma-4-E2B-it-lora).
 
-Words converted correctly, over 36 test sentences:
+Shared TypeScript converter results (thinking off, temperature 0):
+
+| Model | GTT | `set.json` (24) | `set2.json` (12) | `set3.json` (8, long) | Total | Line breaks | Median short / long |
+|---|---:|---|---|---|---|---|---|
+| **Gemma 4 E4B + 3K LoRA** (`shots=3`) | **4.70 GiB** | **22/24 · 98.7%** (153/155) | 10/12 · 97.2% (70/72) | **1/8 · 94.2%** (327/347) | **95.8%** (550/574) | 4/4 | 0.26s / 1.35s |
+| Gemma 4 E4B + 3K LoRA (`shots=0`) | 4.70 GiB | 21/24 · 98.1% (152/155) | 10/12 · 97.3% (71/73) | 0/8 · 94.3% (328/348) | 95.7% (551/576) | 4/4 | 0.24s / 1.35s |
+| Gemma 4 E4B base | 4.62 GiB | 18/24 · 94.2% (146/155) | 11/12 · 98.6% (71/72) | 1/8 · 93.4% (324/347) | 94.3% (541/574) | 4/4 | 0.23s / 1.19s |
+| Gemma 4 E2B + 3K LoRA (`shots=0`) | 2.97 GiB | 16/24 · 93.5% (145/155) | 9/12 · 95.8% (69/72) | 0/8 · 90.2% (313/347) | 91.8% (527/574) | 4/4 | 0.14s / 0.77s |
+| Gemma 4 E2B base | 2.86 GiB | 9/24 · 82.6% (128/155) | 9/12 · 94.4% (68/72) | 0/8 · 79.0% (274/347) | 81.9% (470/574) | 3/4 | 0.12s / 0.64s |
+| Gemma 4 26B-A4B (previous baseline) | ~14–16 GB | 22/24 · 98.7% (153/155) | 12/12 · 100.0% (72/72) | 1/8 · 95.1% (330/347) | 96.7% (555/574) | 4/4 | 0.26s / 1.24s |
+
+Earlier model selection, words converted correctly over 36 test sentences:
 
 | Model | No examples | 3 examples | 20 examples |
 |---|---|---|---|
@@ -33,24 +44,17 @@ Words converted correctly, over 36 test sentences:
 | Tiny Aya earth | rambled | 25% | 34% |
 | LFM2.5-8B-A1B | 0% | 0% | 0% |
 
-Gemma takes about 0.3 seconds per sentence. Repeat runs can differ by a point or two.
-
-The test sentences and their answers were written by an AI assistant, not collected from real messages, so treat these numbers as a guide.
-
-After moving the test onto the shared TypeScript converter (3 examples, thinking off):
-
-- `set.json`: 22/24 exact, 98.7% words right (153/155), median 0.26s, max 0.34s
-- `set2.json`: 12/12 exact, 100.0% words right (72/72), median 0.26s, max 0.37s
-- `set3.json` (8 longer messages, 46–65 words, 4 multi-line, also AI-written): 1/8 exact, 95.1% words right (330/347), line breaks kept 4/4, median 1.24s, max 1.67s
+Repeat runs can differ by a point or two. The test sentences and their answers were written by an AI assistant, not collected from real messages, so treat these numbers as a guide (`set3.json` covers 8 longer messages, 46–65 words, 4 multi-line).
 
 ## Run the test
 
-Needs [Bun](https://bun.sh) (run `bun install` once), a llama.cpp build at `~/code/llama.cpp-qwen4/build-vulkan`, and the model in `~/models/gemma-4-26b-a4b-it-qat`.
+Needs [Bun](https://bun.sh) (run `bun install` once), a llama.cpp build at `~/code/llama.cpp-qwen4/build-vulkan`, and the E4B model + LoRA in `~/models/gemma-4-e4b-it-qat`.
 
 ```bash
-SETS="set.json set2.json set3.json" RUNS='gemma|{"enable_thinking":false,"shots":3}' \
-  eval/go.sh 18094 gemma \
-  -m ~/models/gemma-4-26b-a4b-it-qat/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf
+SETS="set.json set2.json set3.json" RUNS='e4b-distill3k|{"enable_thinking":false,"shots":3}' \
+  eval/go.sh 18094 e4b-distill3k \
+  -m ~/models/gemma-4-e4b-it-qat/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf \
+  --lora ~/models/gemma-4-e4b-it-qat/franco-e4b-3k-lora-f16.gguf
 ```
 
 This starts a temporary server, runs all three sets, prints the scores and stops the server.
@@ -64,7 +68,11 @@ bun run build
 linux/setup.sh
 ```
 
-`linux/setup.sh` creates an API key at `~/.config/franco/server.key` (mode 600), installs and enables the `franco-model` user service (which keeps Gemma loaded on `127.0.0.1:18095`, using about 14 GB from login onward), and registers `Meta+F`.
+`linux/setup.sh` creates an API key at `~/.config/franco/server.key` (mode 600), installs and enables the `franco-model` user service (which keeps Gemma 4 E4B + the 3K LoRA loaded on `127.0.0.1:18095`, using about 4.7 GB from login onward), and registers `Meta+F`. To switch back to the 26B-A4B model:
+
+```bash
+MODEL=~/models/gemma-4-26b-a4b-it-qat/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf LORA="" linux/setup.sh
+```
 
 - **`Meta+F`:** open the popup (or bring it forward if already open)
 - **Type:** converts automatically after a short pause (`Shift+Enter` adds a new line)

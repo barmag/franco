@@ -41,10 +41,11 @@ Only the name is open ("franco" is provisional). Do not rename silently; keep it
 
 ## Model
 
-- Gemma 4 26B-A4B through llama.cpp. Prefer small and MoE models when testing others.
+- **Default:** Gemma 4 E4B (`gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf`) + distilled 3K F16 LoRA (`franco-e4b-3k-lora-f16.gguf`) through llama.cpp on Vulkan (~4.7 GiB GTT, ~0.26s short / ~1.35s long). Distilled E4B and E2B LoRAs are published at `yassermakram/franco-gemma-4-E4B-it-lora` and `yassermakram/franco-gemma-4-E2B-it-lora`.
+- **Previous baseline:** Gemma 4 26B-A4B (`gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf`, ~14–16 GB, ~5s load). Prefer small and MoE models when testing others.
 - Turn thinking off (`"enable_thinking": false`) and use temperature 0.
 - Keep about 3 examples in the prompt. Going to 20 did not help Gemma.
-- It uses roughly 14 GB while loaded and loads in about 5 seconds. `llama-server --sleep-idle-seconds N` can unload it when idle (not tried yet).
+- `llama-server --sleep-idle-seconds N` can unload it when idle (not tried yet).
 
 ## Testing
 
@@ -56,7 +57,7 @@ Only the name is open ("franco" is provisional). Do not rename silently; keep it
 - The message log holds real messages. Don't commit anything from it, or move it into the prompt, examples or tests, without asking.
 - If the user shares real messages, keep some for testing only. Ask before committing any of them, and remove names and private details.
 
-Known misses with Gemma: `bayez` gives بايز (should be بايظ), and `enta sawa2` gives أنت سواقة (should be سايق or سواق).
+Known misses with 26B-A4B (`bayez` → بايز, `enta sawa2` → أنت سواقة) are fixed by the distilled E4B 3K LoRA (بايظ and وانت سايق). Remaining E4B 3K misses on `set.json`–`set2.json`: `2oltelak` → قولك قلتلك, `estannani` → استنيني, `inglizi` → للـ English, `bthazzar` → بتتحزر.
 
 ## This machine
 
